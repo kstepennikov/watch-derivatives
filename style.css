@@ -50,9 +50,9 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 
 /* ---- результаты ---- */
 #bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; }
-#backBtn { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #333336; color: var(--orange);
+#backBtn, .backBtn { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #333336; color: var(--orange);
   font-size: 22px; line-height: 24px; padding: 0 0 2px; cursor: pointer; transition: transform .08s; }
-#backBtn:active { transform: scale(.88); }
+#backBtn:active, .backBtn:active { transform: scale(.88); }
 #fx { flex: 1; min-width: 0; font-size: 13px; color: #aeaeb2; white-space: nowrap; overflow-x: auto; scrollbar-width: none; text-align: right; }
 #fx::-webkit-scrollbar { display: none; }
 #list { flex: 1; overflow-y: auto; padding: 4px 8px 22px; scrollbar-width: none; scroll-behavior: smooth; }
@@ -116,3 +116,27 @@ body.bare .key.fn { font-size: 13px; }
 body.bare .key.fn.sm { font-size: 10px; }
 body.bare .key.eq { font-size: 20px; }
 body.bare #display { height: 34px; margin: 2px 4px 4px; }
+
+/* ---- решение ---- */
+.card { cursor: pointer; transition: transform .1s; }
+.card:active { transform: scale(.97); }
+.card .lbl { display: flex; align-items: baseline; }
+.card .go { margin-left: auto; font: 500 10px/1 -apple-system, system-ui, sans-serif; color: #8e8e93; }
+#sbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; }
+#stitle { flex: 1; min-width: 0; text-align: right; font: italic 600 13px/1.2 Georgia, "Times New Roman", serif; white-space: nowrap; overflow: hidden; }
+#stitle sup { font-size: 9px; }
+#steps { flex: 1; overflow-y: auto; padding: 4px 8px 22px; scrollbar-width: none; }
+#steps::-webkit-scrollbar { display: none; }
+.step { background: #1c1c1e; border-radius: 12px; padding: 6px 9px 8px; margin-bottom: 5px; animation: pop .35s cubic-bezier(.2,1.3,.4,1) both; animation-delay: var(--d, 0s); }
+.step.given { background: #141416; }
+.step.final { background: #10301b; box-shadow: inset 0 0 0 1.5px var(--green); }
+.step .cap { font-size: 10.5px; line-height: 1.25; color: #8e8e93; margin: 2px 0 2px; }
+.step .cap.sub { color: #ff9f0a; margin-top: 5px; font-size: 10px; }
+.step.final .cap { color: var(--green); font-weight: 600; }
+.fx-line { font-size: 15px; line-height: 1.6; overflow-x: auto; scrollbar-width: none; }
+.fx-line::-webkit-scrollbar { display: none; }
+.fx-line.rule { color: #ffd60a; font-size: 13.5px; }
+.fx-line i, #stitle i { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+.fx-line sup { font-size: .62em; vertical-align: .62em; line-height: 0; margin-left: 1px; }
+body.bare #stepView { min-height: 100vh; }
+body.bare #steps { overflow: visible; flex: none; padding-bottom: 28px; }

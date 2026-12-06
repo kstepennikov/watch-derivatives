@@ -123,6 +123,7 @@
     press(b.dataset.k);
   });
   addEventListener('keydown', e => {
+    if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (inputView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
@@ -137,10 +138,11 @@
   /* ---------- результаты ---------- */
   const COLORS = ['#ff9f0a', '#30d158', '#0a84ff', '#bf5af2', '#ff375f', '#64d2ff', '#ffd60a'];
   const PRIMES = ['′', '″', '‴', '⁗'];
-  let ast = null, cur = null, order = 0, failed = false;
+  let ast = null, cur = null, order = 0, failed = false, derivs = [], listScroll = 0;
+  const stepView = $('stepView'), steps = $('steps'), stitle = $('stitle');
   const MAX = 12;
 
-  function label(n) { return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(<i>x</i>)' : '<i>f</i><sup>(' + n + ')</sup>(<i>x</i>)'; }
+  function label(n) { if (n === 0) return '<i>f</i>(<i>x</i>)'; return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(<i>x</i>)' : '<i>f</i><sup>(' + n + ')</sup>(<i>x</i>)'; }
 
   function addCard(delay) {
     const card = document.createElement('div'); card.className = 'card';
@@ -149,10 +151,12 @@
     let html, err = false;
     try {
       cur = CAS.derive(cur, 1);
+      derivs[order] = cur;
       html = CAS.toHTML(cur);
     } catch (e) { err = true; failed = true; html = e.message === 'Слишком громоздко' ? 'Слишком громоздко для часов' : 'Не удалось вычислить'; }
     card.classList.toggle('error', err);
-    card.innerHTML = '<div class="lbl">' + label(order) + ' =</div><div class="val"></div>';
+    card.dataset.k = order;
+    card.innerHTML = '<div class="lbl">' + label(order) + ' =' + (err ? '' : '<span class="go">решение ›</span>') + '</div><div class="val"></div>';
     const val = card.querySelector('.val'); val.innerHTML = html;
     list.insertBefore(card, list.querySelector('.more'));
     if (!err) { const len = val.textContent.length; if (len > 70) val.classList.add('huge'); else if (len > 32) val.classList.add('big'); }
@@ -166,6 +170,8 @@
     list.appendChild(b);
   }
   list.addEventListener('click', e => {
+    const card = e.target.closest('.card');
+    if (card && !card.classList.contains('error')) { buzz(8); openSteps(+card.dataset.k); return; }
     if (!e.target.closest('.more') || e.target.closest('.more').disabled) return;
     buzz(10); const c = addCard(0); moreBtn(); c.scrollIntoView({ block: 'nearest' });
   });
@@ -177,7 +183,7 @@
       buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
       exprText.textContent = e.message; exprText.classList.add('ph'); setTimeout(showExpr, 1400); return;
     }
-    ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false;
+    ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false; derivs = [cur];
     list.innerHTML = ''; list.scrollTop = 0;
     const shown = expr.replace(/\{\}/g, ''), miss = (shown.match(/\(/g) || []).length - (shown.match(/\)/g) || []).length;
     fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + renderExpr(shown + ')'.repeat(Math.max(0, miss)), false);
@@ -186,6 +192,41 @@
     for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
     moreBtn();
   }
+  /* ---------- решение выбранной производной ---------- */
+  function openSteps(k) {
+    const prev = derivs[k - 1], res = derivs[k];
+    if (!prev || !res) return;
+    listScroll = document.body.classList.contains('bare') ? scrollY : list.scrollTop;
+    stitle.innerHTML = label(k) + ' — решение';
+    stitle.style.color = COLORS[(k - 1) % COLORS.length];
+    let html = '<div class="step given"><div class="cap">' + (k === 1 ? 'Функция' : 'Берём предыдущую производную') + '</div><div class="fx-line">' +
+      label(k - 1) + ' = ' + CAS.toHTML(prev) + '</div></div>';
+    html += '<div class="step given"><div class="cap">Ищем</div><div class="fx-line">' + label(k) + ' = ' +
+      (k === 1 ? '(<i>f</i>(<i>x</i>))′' : '(' + label(k - 1) + ')′') + '</div></div>';
+    let st;
+    try { st = CAS.explain(prev); } catch (e) { st = []; }
+    let finalCap = 'Ответ';
+    const last = st[st.length - 1];
+    if (last && !last.h && !last.raw) { finalCap = last.cap + ' → ответ'; st.pop(); }
+    let box = '';
+    const flush = () => { if (box) { html += '<div class="step">' + box + '</div>'; box = ''; } };
+    st.forEach(s => {
+      if (s.cap && !s.sub) { flush(); box += '<div class="cap">' + s.cap + '</div>'; }
+      if (s.sub) box += '<div class="cap sub">' + s.cap + '</div>';
+      if (s.h) box += '<div class="fx-line' + (s.rule ? ' rule' : '') + '">' + s.h + '</div>';
+    });
+    flush();
+    html += '<div class="step final"><div class="cap">' + finalCap + '</div><div class="fx-line">' + label(k) + ' = ' + CAS.toHTML(res) + '</div></div>';
+    steps.innerHTML = html;
+    [...steps.children].forEach((el, i) => el.style.setProperty('--d', (i * 0.05) + 's'));
+    resultView.hidden = true; stepView.hidden = false; scrollTo(0, 0); steps.scrollTop = 0;
+  }
+  function closeSteps() {
+    stepView.hidden = true; resultView.hidden = false;
+    if (document.body.classList.contains('bare')) scrollTo(0, listScroll); else list.scrollTop = listScroll;
+  }
+  $('sBack').addEventListener('click', () => { buzz(8); closeSteps(); });
+
   function back() { resultView.hidden = true; inputView.hidden = false; scrollTo(0, 0); showExpr(); }
   $('backBtn').addEventListener('click', () => { buzz(8); back(); });
 

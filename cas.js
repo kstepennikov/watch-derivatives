@@ -419,7 +419,7 @@
         n.a.forEach((t, i) => {
           const s = splitSign(t); const h = R(s.body);
           if (i === 0) out += '<span class="t">' + (s.neg ? '−' : '') + h + '</span>';
-          else out += '<span class="t"><span class="op">' + (s.neg ? '−' : '+') + '</span>' + h + '</span>';
+          else out += '<wbr><span class="t"><span class="op">' + (s.neg ? '−' : '+') + '</span>' + h + '</span>';
         });
         return out;
       }
@@ -471,8 +471,145 @@
     return '<span class="t">' + nm + (isAtomArg(n.u) ? '<span class="sp"></span>' + R(n.u) : par(R(n.u))) + '</span>';
   }
 
+
+  /* ---------- пошаговое решение (один уровень: правило + u, u′) ---------- */
+  const Dv = n => S(diff(n));
+  const I = v => '<i>' + v + '</i>';
+  const OP = c => '<span class="op">' + c + '</span>';
+  function P(n) { const h = R(n); return n.t === 'var' ? h + '′' : par(h) + '′'; }
+  function mk(list) { return list.length === 0 ? ONE : list.length === 1 ? list[0] : S(MUL(list)); }
+  function join2(t1, t2) {           // «t1 ± t2» с правильным знаком
+    const s = splitSign(t2); let b = R(s.body); if (s.body.t === 'add') b = par(b);
+    return R(t1) + OP(s.neg ? '−' : '+') + b;
+  }
+  function tableRule(f, isX) {
+    const A = isX ? I('x') : I('u'), up = isX ? '1' : I('u') + '′', m = isX ? '' : '·' + I('u') + '′';
+    const nm = NAMES[f];
+    const lhs = f === 'exp' ? par(I('e') + '<sup>' + A + '</sup>') + '′' : par(nm + ' ' + A) + '′';
+    let rhs;
+    switch (f) {
+      case 'sin': rhs = 'cos ' + A + m; break;
+      case 'cos': rhs = '−sin ' + A + m; break;
+      case 'tan': rhs = frac(up, 'cos<sup>2</sup>' + A); break;
+      case 'cot': rhs = '−' + frac(up, 'sin<sup>2</sup>' + A); break;
+      case 'ln': rhs = frac(up, A); break;
+      case 'exp': rhs = I('e') + '<sup>' + A + '</sup>' + m; break;
+      case 'arcsin': rhs = frac(up, '√(1 − ' + A + '<sup>2</sup>)'); break;
+      case 'arccos': rhs = '−' + frac(up, '√(1 − ' + A + '<sup>2</sup>)'); break;
+      case 'arctan': rhs = frac(up, '1 + ' + A + '<sup>2</sup>'); break;
+      case 'arccot': rhs = '−' + frac(up, '1 + ' + A + '<sup>2</sup>'); break;
+      case 'sinh': rhs = 'ch ' + A + m; break;
+      case 'cosh': rhs = 'sh ' + A + m; break;
+      case 'tanh': rhs = frac(up, 'ch<sup>2</sup>' + A); break;
+    }
+    return lhs + ' = ' + rhs;
+  }
+  function ruleName(t) {
+    switch (t.t) {
+      case 'num': case 'const': return 'константа → 0';
+      case 'var': return 'x′ = 1';
+      case 'add': return 'сумма';
+      case 'mul': {
+        if (isNum(t.a[0]) && t.a.length === 2) return t.a[1].t === 'var' ? 'константа × x' : 'константа × ' + ruleName(t.a[1]);
+        const hasDen = t.a.some(f => f.t === 'pow' && isNum(f.e) && f.e.p < 0n && hasX(f.b));
+        return hasDen ? 'производная частного' : 'производная произведения';
+      }
+      case 'pow':
+        if (hasX(t.b) && !hasX(t.e)) return t.b.t === 'var' ? 'степенная' : 'сложная степенная';
+        if (!hasX(t.b)) return 'показательная';
+        return 'логарифмическое дифференцирование';
+      case 'fn': return t.u.t === 'var' ? 'табличная' : 'сложная функция';
+    }
+  }
+  const uLines = (u, name) => [
+    { h: I(name || 'u') + ' = ' + R(u) },
+    { h: I(name || 'u') + '′ = ' + R(Dv(u)) }
+  ];
+  function explain(f) {
+    const st = [];
+    switch (f.t) {
+      case 'num': case 'const':
+        st.push({ cap: 'Производная константы равна нулю', h: P(f) + ' = 0' }); break;
+      case 'var':
+        st.push({ cap: 'Табличная производная', h: I('x') + '′ = 1' }); break;
+      case 'add':
+        st.push({ cap: 'Производная суммы = сумма производных', rule: true,
+          h: par(I('u') + OP('+') + I('v')) + '′ = ' + I('u') + '′' + OP('+') + I('v') + '′' });
+        st.push({ cap: 'Берём производную каждого слагаемого', h: '' });
+        f.a.forEach(t => st.push({ cap: ruleName(t), h: P(t) + ' = ' + R(Dv(t)), sub: true }));
+        st.push({ cap: 'Складываем и приводим подобные', h: '' });
+        break;
+      case 'mul': {
+        let core = f, cTxt = '';
+        if (isNum(f.a[0])) {
+          const c = f.a[0]; cTxt = c.q === 1n ? String(c.p).replace('-', '−') : 'константу'; core = f.a.length === 2 ? f.a[1] : MUL(f.a.slice(1));
+          st.push({ cap: 'Выносим константу за знак производной', rule: true,
+            h: P(f) + ' = ' + R(c) + '·' + P(core) });
+          if (core.t !== 'mul') { explain(core).forEach(x => st.push(x)); st.push({ cap: 'Умножаем на ' + cTxt, h: '' }); break; }
+        }
+        const num = [], den = [];
+        core.a.forEach(g => {
+          if (g.t === 'pow' && isNum(g.e) && g.e.p < 0n && hasX(g.b)) { const pe = N(-g.e.p, g.e.q); den.push(isVal(pe, 1) ? g.b : POW(g.b, pe)); }
+          else num.push(g);
+        });
+        if (den.length && num.some(hasX)) {
+          const u = mk(num), v = mk(den), du = Dv(u), dv = Dv(v);
+          st.push({ cap: 'Производная частного', rule: true,
+            h: par(frac(I('u'), I('v'))) + '′ = ' + frac(I('u') + '′' + I('v') + OP('−') + I('u') + I('v') + '′', I('v') + '<sup>2</sup>') });
+          uLines(u, 'u').concat(uLines(v, 'v')).forEach(x => st.push(x));
+          st.push({ cap: 'Подставляем', h: frac(join2(S(MUL([du, v])), S(MUL([MONE, u, dv]))), R(S(POW(v, N(2))))) });
+          st.push({ cap: cTxt ? 'Умножаем на ' + cTxt + ' и упрощаем' : 'Упрощаем', h: '' });
+        } else {
+          const u = core.a[0], v = mk(core.a.slice(1)), du = Dv(u), dv = Dv(v);
+          st.push({ cap: 'Производная произведения', rule: true,
+            h: par(I('u') + I('v')) + '′ = ' + I('u') + '′' + I('v') + OP('+') + I('u') + I('v') + '′' });
+          uLines(u, 'u').concat(uLines(v, 'v')).forEach(x => st.push(x));
+          st.push({ cap: 'Подставляем', h: join2(S(MUL([du, v])), S(MUL([u, dv]))) });
+          st.push({ cap: cTxt ? 'Умножаем на ' + cTxt + ' и упрощаем' : 'Упрощаем', h: '' });
+        }
+        break;
+      }
+      case 'pow': {
+        const b = f.b, e = f.e;
+        if (hasX(b) && !hasX(e)) {
+          if (b.t === 'var') {
+            st.push({ cap: 'Степенная функция', rule: true, h: par(I('x') + '<sup>' + I('n') + '</sup>') + '′ = ' + I('n') + I('x') + '<sup>' + I('n') + '−1</sup>' });
+            st.push({ cap: 'Здесь n = ' + R(e), h: '', raw: true });
+          } else if (isNum(e) && e.p === 1n && e.q === 2n) {
+            st.push({ cap: 'Производная корня (сложная функция)', rule: true, h: par('√' + I('u')) + '′ = ' + frac(I('u') + '′', '2√' + I('u')) });
+            uLines(b).forEach(x => st.push(x));
+          } else {
+            st.push({ cap: 'Степень сложной функции', rule: true,
+              h: par(I('u') + '<sup>' + I('n') + '</sup>') + '′ = ' + I('n') + I('u') + '<sup>' + I('n') + '−1</sup>·' + I('u') + '′' });
+            st.push({ cap: 'Здесь n = ' + R(e), h: '', raw: true });
+            uLines(b).forEach(x => st.push(x));
+          }
+        } else if (!hasX(b)) {
+          st.push({ cap: 'Показательная функция', rule: true,
+            h: par(I('a') + '<sup>' + I('u') + '</sup>') + '′ = ' + I('a') + '<sup>' + I('u') + '</sup>ln ' + I('a') + '·' + I('u') + '′' });
+          st.push({ cap: 'Здесь a = ' + R(b), h: '', raw: true });
+          if (e.t !== 'var') uLines(e).forEach(x => st.push(x));
+        } else {
+          st.push({ cap: 'Логарифмическое дифференцирование', rule: true,
+            h: I('y') + ' = ' + I('u') + '<sup>' + I('v') + '</sup>' });
+          st.push({ h: 'ln ' + I('y') + ' = ' + I('v') + '·ln ' + I('u') });
+          st.push({ h: I('y') + '′ = ' + I('y') + '·' + par(I('v') + ' ln ' + I('u')) + '′' });
+          uLines(b, 'u').concat(uLines(e, 'v')).forEach(x => st.push(x));
+        }
+        break;
+      }
+      case 'fn': {
+        const isX = f.u.t === 'var';
+        st.push({ cap: isX ? 'Табличная производная' : 'Сложная функция: внешняя′ · внутренняя′', rule: true, h: tableRule(f.f, isX) });
+        if (!isX) uLines(f.u).forEach(x => st.push(x));
+        break;
+      }
+    }
+    return st;
+  }
+
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size,
+    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;
