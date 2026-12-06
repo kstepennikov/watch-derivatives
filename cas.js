@@ -608,8 +608,100 @@
     return st;
   }
 
+
+  /* ---------- цепочка преобразований: (f)′ = … = … = ответ ---------- */
+  function subs(n, u) {
+    switch (n.t) {
+      case 'var': return u;
+      case 'add': return ADD(n.a.map(c => subs(c, u)));
+      case 'mul': return MUL(n.a.map(c => subs(c, u)));
+      case 'pow': return POW(subs(n.b, u), subs(n.e, u));
+      case 'fn': return FN(n.f, subs(n.u, u));
+      default: return n;
+    }
+  }
+  const DOT = '<span class="dot">·</span>';
+  function wv(n) { const h = R(n); return (n.t === 'add' || splitSign(n).neg) ? par(h) : h; }  // множитель в произведении
+  function wm(n) { const h = R(n); return n.t === 'add' ? par(h) : h; }
+  function prod(a, b) {           // a·b, где a, b — узлы; множители 1 опускаются
+    if (isVal(a, 1)) return wm(b);
+    if (isVal(b, 1)) return R(a.t === 'add' ? a : a);
+    return wm(a) + DOT + wv(b);
+  }
+  function signed(list) {         // [{neg, h}] → «a − b + c»
+    return list.map((x, i) => i === 0 ? (x.neg ? '−' : '') + x.h : OP(x.neg ? '−' : '+') + x.h).join('');
+  }
+  const tail = (m, d) => m === 'prime' ? null : isVal(d, 1) ? '' : DOT + wv(d);
+  function outerPrime(f, u) { return S(subs(S(diff(FN(f, X))), u)); }
+  // mode: 'prime' — внутренние производные штрихами; 'value' — подставлены значения
+  function expand(n, mode) {
+    switch (n.t) {
+      case 'num': case 'const': return mode === 'prime' ? null : '0';
+      case 'var': return mode === 'prime' ? null : '1';
+      case 'add':
+        return signed(n.a.map(t => {
+          const s = splitSign(t);
+          if (mode === 'prime') return { neg: s.neg, h: P(s.body) };
+          const d = Dv(s.body); const sd = splitSign(d);
+          // «− (−a)» → «+ a»
+          return { neg: s.neg !== sd.neg, h: sd.body.t === 'add' ? par(R(sd.body)) : R(sd.body) };
+        }));
+      case 'mul': {
+        if (isNum(n.a[0])) {
+          const c = n.a[0], core = n.a.length === 2 ? n.a[1] : MUL(n.a.slice(1));
+          if (mode === 'prime') return R(c) + DOT + P(core);
+          const inner = expand(core, 'value');
+          const simple = core.t === 'var' || core.t === 'fn' && core.u.t === 'var' || core.t === 'pow' && core.b.t === 'var';
+          return R(c) + DOT + (simple ? wv(Dv(core)) : par(inner));
+        }
+        const num = [], den = [];
+        n.a.forEach(g => {
+          if (g.t === 'pow' && isNum(g.e) && g.e.p < 0n && hasX(g.b)) { const pe = N(-g.e.p, g.e.q); den.push(isVal(pe, 1) ? g.b : POW(g.b, pe)); }
+          else num.push(g);
+        });
+        if (den.length && num.some(hasX)) {
+          const u = mk(num), v = mk(den), v2 = R(S(POW(v, N(2))));
+          if (mode === 'prime') return frac(P(u) + DOT + wm(v) + OP('−') + wm(u) + DOT + P(v), v2);
+          return frac(prod(Dv(u), v) + OP('−') + (isVal(Dv(v), 1) ? wm(u) : wm(u) + DOT + wv(Dv(v))), v2);
+        }
+        const u = n.a[0], v = mk(n.a.slice(1));
+        if (mode === 'prime') return P(u) + DOT + wm(v) + OP('+') + wm(u) + DOT + P(v);
+        const du = Dv(u), dv = Dv(v);
+        const t1 = isVal(du, 1) ? wm(v) : wv(du) + DOT + wm(v);
+        const t2 = isVal(dv, 1) ? wm(u) : wm(u) + DOT + wv(dv);
+        return t1 + OP('+') + t2;
+      }
+      case 'pow': {
+        const b = n.b, e = n.e;
+        if (hasX(b) && !hasX(e)) {
+          if (b.t === 'var') return mode === 'prime' ? null : R(Dv(n));
+          const outer = S(MUL([e, POW(b, ADD([e, MONE]))]));
+          return R(outer) + (mode === 'prime' ? DOT + P(b) : tail(mode, Dv(b)));
+        }
+        if (!hasX(b)) {
+          const head = R(n) + DOT + 'ln ' + R(b);
+          if (e.t === 'var') return mode === 'prime' ? null : R(Dv(n));
+          return head + (mode === 'prime' ? DOT + P(e) : tail(mode, Dv(e)));
+        }
+        const inner = S(MUL([e, FN('ln', b)]));
+        return R(n) + DOT + (mode === 'prime' ? P(inner) : wv(Dv(inner)));
+      }
+      case 'fn': {
+        if (n.u.t === 'var') return mode === 'prime' ? null : R(Dv(n));
+        const o = outerPrime(n.f, n.u);
+        return wm(o) + (mode === 'prime' ? DOT + P(n.u) : tail(mode, Dv(n.u)));
+      }
+    }
+  }
+  function chain(f) {
+    const res = Dv(f), out = [P(f)];
+    for (const m of ['prime', 'value']) { let h = null; try { h = expand(f, m); } catch (e) {} if (h) out.push(h); }
+    out.push(R(res));
+    return out.filter((h, i) => i === 0 || h !== out[i - 1]);
+  }
+
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain,
+    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;

@@ -24,54 +24,91 @@
   /* ---------- клавиатура ---------- */
   const PAGES = {
     main: [
-      ['(', ')', '^', '⌫'],
-      ['7', '8', '9', '÷'],
-      ['4', '5', '6', '×'],
-      ['1', '2', '3', '−'],
-      ['0', '.', 'x', '+'],
+      ['7', '8', '9', '(', ')'],
+      ['4', '5', '6', '÷', '⌫'],
+      ['1', '2', '3', '×', '^'],
+      ['0', '.', 'x', '−', '+'],
       ['ƒ', 'C', '=']
     ],
     fn: [
-      ['sin', 'cos', 'tg', 'ctg'],
-      ['ln', 'eˣ', '√', 'π'],
-      ['arcsin', 'arccos', 'arctg', 'arcctg'],
-      ['sh', 'ch', 'th', 'e'],
-      ['x', '(', ')', '⌫'],
+      ['sin', 'cos', 'tg', 'ctg', 'ln'],
+      ['arcsin', 'arccos', 'arctg', 'arcctg', '√'],
+      ['sh', 'ch', 'th', 'eˣ', 'π'],
+      ['e', 'x', '(', ')', '⌫'],
       ['123', 'C', '=']
     ]
   };
   const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(',
     'arcsin': 'arcsin(', 'arccos': 'arccos(', 'arctg': 'arctg(', 'arcctg': 'arcctg(', 'sh': 'sh(', 'ch': 'ch(', 'th': 'th(' };
-  let page = 'main', expr = '', powKey = null, powMode = false;
+  let page = 'main', expr = '', powKey = null, keyMode = '';
   const POW_LABEL = '<span class="pw-ico">□<sup>□</sup></span>';
-  // внутреннее представление: «{» — начало показателя, «}» — конец
-  const depth = s => { let d = 0; for (const c of s) { if (c === '{') d++; else if (c === '}') d--; } return d; };
-  const inPow = () => depth(expr) > 0;
-  const esc = c => c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '&' ? '&amp;' : c;
-  function renderExpr(s, caret) {
-    let out = '', d = 0;
+  // внутреннее представление: «{…}» — показатель степени, «…¦…» — дробь
+  function stack(s) {
+    const st = [];
     for (const c of s) {
-      if (c === '{') { out += '<sup>'; d++; }
-      else if (c === '}') { out += '</sup>'; d--; }
+      if (c === '{' || c === '«') st.push(c);
+      else if (c === '¦') st[st.length - 1] = '¦';
+      else if (c === '}' || c === '»') st.pop();
+    }
+    return st;
+  }
+  const top = () => { const st = stack(expr); return st.length ? st[st.length - 1] : ''; };
+  const inPow = () => top() !== '';
+  const esc = c => c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '&' ? '&amp;' : c;
+  const SLOT = '<span class="slot"></span>';
+  function renderExpr(s, caret) {
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i], nx = s[i + 1];
+      if (c === '{') out += '<sup>';
+      else if (c === '}') out += '</sup>';
+      else if (c === '«') out += '<span class="ifrac"><span class="inum">' + (nx === '¦' ? SLOT : '');
+      else if (c === '¦') out += '</span><span class="iden">' + (nx === '»' ? SLOT : '');
+      else if (c === '»') out += '</span></span>';
       else if (c === 'x') out += '<i>x</i>';
       else out += esc(c);
     }
-    if (caret) { if (s.endsWith('{')) out += '<span class="slot"></span>'; out += '<span class="caret"></span>'; }
-    while (d-- > 0) out += '</sup>';
+    if (caret) { if (/[{«¦]$/.test(s)) out += SLOT; out += '<span class="caret"></span>'; }
+    else if (/[{«¦]$/.test(s)) out += SLOT;
+    stack(s).reverse().forEach(t => {
+      out += t === '{' ? '</sup>' : t === '«' ? '</span><span class="iden">' + SLOT + '</span></span>' : '</span></span>';
+    });
     return out;
   }
-  const toParse = s => s.replace(/\{/g, '^(').replace(/\}/g, ')');
+  const toParse = s => s.replace(/\{/g, '^(').replace(/\}/g, ')').replace(/«/g, '((').replace(/¦/g, ')/(').replace(/»/g, '))');
   function updatePowKey() {
-    const on = inPow();
-    if (on !== powMode) renderKeys();
-    display.classList.toggle('pw', on);
+    const t = top();
+    if (t !== keyMode) renderKeys();
+    display.classList.toggle('pw', t !== '');
+  }
+  // начало последнего слагаемого (оно уходит в числитель)
+  function termStart(s) {
+    let d = 0;
+    for (let i = s.length - 1; i >= 0; i--) {
+      const c = s[i];
+      if (')}»'.includes(c)) d++;
+      else if ('({«'.includes(c)) { if (d === 0) return i + 1; d--; }
+      else if (c === '¦') { if (d === 0) return i + 1; }
+      else if ((c === '+' || c === '−') && d === 0) return i + 1;
+    }
+    return 0;
+  }
+  function matchOpen(s, end) {    // индекс «« » для дроби, у которой «¦» стоит в позиции end
+    let d = 0;
+    for (let i = end - 1; i >= 0; i--) {
+      const c = s[i];
+      if (')}»'.includes(c)) d++;
+      else if ('({'.includes(c)) d--;
+      else if (c === '«') { if (d === 0) return i; d--; }
+    }
+    return -1;
   }
 
   function renderKeys() {
     keypad.innerHTML = '';
     let keys = PAGES[page].flat();
-    powMode = inPow();
-    if (powMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя
+    keyMode = top();
+    if (keyMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя / дроби
     keys.forEach(k => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'key'; b.dataset.k = k;
@@ -82,10 +119,10 @@
       if (k === 'ƒ' || k === '123' || k === '⌫') b.classList.add('sys');
       if (k === 'C') b.classList.add('danger');
       if (k === '=') b.classList.add('eq');
-      if (k === '=' && powMode) b.classList.add('half');
+      if (k === '=' && keyMode) b.classList.add('half');
       if (k === '→') b.classList.add('exit');
       if (k === '^') { b.classList.add('pow'); powKey = b; }
-      b.innerHTML = k === '→' ? '<span class="pw-ico">□<sup>□</sup></span>↘' : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      b.innerHTML = k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
   }
@@ -100,18 +137,30 @@
     if (k === '123') { page = 'main'; renderKeys(); return; }
     if (k === 'C') { expr = ''; showExpr(); return; }
     if (k === '⌫') {
-      if (expr.endsWith('}')) expr = expr.slice(0, -1);              // вернуться в показатель
+      if (expr.endsWith('}') || expr.endsWith('»')) expr = expr.slice(0, -1);   // вернуться внутрь
+      else if (expr.endsWith('¦')) {                                   // убрать дробь, числитель остаётся
+        const o = matchOpen(expr, expr.length - 1);
+        expr = o < 0 ? expr.slice(0, -1) : expr.slice(0, o) + expr.slice(o + 1, -1);
+      }
       else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|√)\($|.$/, '');
       showExpr(); return;
     }
     if (k === '=') { go(); return; }
-    if (k === '→') {                                                    // выйти из показателя
-      if (expr.endsWith('{')) expr = expr.slice(0, -1); else expr += '}';
+    if (k === '→') {
+      const t = top();
+      if (t === '{') { if (expr.endsWith('{')) expr = expr.slice(0, -1); else expr += '}'; }
+      else if (t === '«') expr += '¦';                                  // из числителя в знаменатель
+      else if (t === '¦') { if (expr.endsWith('¦')) { buzz([20, 30, 20]); return; } expr += '»'; }
       showExpr(); return;
     }
     if (k === '^') {
-      if (!expr || /[+−×÷({]$/.test(expr)) { buzz([20, 30, 20]); return; }  // нет основания
+      if (!expr || /[+−×÷({«¦]$/.test(expr)) { buzz([20, 30, 20]); return; }  // нет основания
       expr += '{'; showExpr(); return;
+    }
+    if (k === '÷') {                                                    // дробь: слагаемое → числитель
+      if (!expr || /[+−×({«¦]$/.test(expr)) expr += '«';
+      else { const st = termStart(expr); expr = expr.slice(0, st) + '«' + expr.slice(st) + '¦'; }
+      showExpr(); return;
     }
     expr += INSERT[k] || k;
     if (page === 'fn' && INSERT[k]) { page = 'main'; renderKeys(); }   // после функции — обратно к цифрам
@@ -131,7 +180,8 @@
     else if (e.key === 'ArrowRight' && inPow()) press('→');
     else if (e.key === '^') { e.preventDefault(); press('^'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      const m = { '*': '×', '/': '÷', '-': '−' }; expr += m[e.key] || e.key; showExpr();
+      if (e.key === '/') { press('÷'); return; }
+      const m = { '*': '×', '-': '−' }; expr += m[e.key] || e.key; showExpr();
     }
   });
 
@@ -199,24 +249,11 @@
     listScroll = document.body.classList.contains('bare') ? scrollY : list.scrollTop;
     stitle.innerHTML = label(k) + ' — решение';
     stitle.style.color = COLORS[(k - 1) % COLORS.length];
-    let html = '<div class="step given"><div class="cap">' + (k === 1 ? 'Функция' : 'Берём предыдущую производную') + '</div><div class="fx-line">' +
-      label(k - 1) + ' = ' + CAS.toHTML(prev) + '</div></div>';
-    html += '<div class="step given"><div class="cap">Ищем</div><div class="fx-line">' + label(k) + ' = ' +
-      (k === 1 ? '(<i>f</i>(<i>x</i>))′' : '(' + label(k - 1) + ')′') + '</div></div>';
-    let st;
-    try { st = CAS.explain(prev); } catch (e) { st = []; }
-    let finalCap = 'Ответ';
-    const last = st[st.length - 1];
-    if (last && !last.h && !last.raw) { finalCap = last.cap + ' → ответ'; st.pop(); }
-    let box = '';
-    const flush = () => { if (box) { html += '<div class="step">' + box + '</div>'; box = ''; } };
-    st.forEach(s => {
-      if (s.cap && !s.sub) { flush(); box += '<div class="cap">' + s.cap + '</div>'; }
-      if (s.sub) box += '<div class="cap sub">' + s.cap + '</div>';
-      if (s.h) box += '<div class="fx-line' + (s.rule ? ' rule' : '') + '">' + s.h + '</div>';
-    });
-    flush();
-    html += '<div class="step final"><div class="cap">' + finalCap + '</div><div class="fx-line">' + label(k) + ' = ' + CAS.toHTML(res) + '</div></div>';
+    let lines;
+    try { lines = CAS.chain(prev); } catch (e) { lines = ['(' + CAS.toHTML(prev) + ')′', CAS.toHTML(res)]; }
+    let html = '<div class="step given"><div class="fx-line">' + label(k - 1) + ' = ' + CAS.toHTML(prev) + '</div></div>';
+    html += '<div class="step chain">' + lines.map((h, i) =>
+      '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? label(k) + ' = ' : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
     steps.innerHTML = html;
     [...steps.children].forEach((el, i) => el.style.setProperty('--d', (i * 0.05) + 's'));
     resultView.hidden = true; stepView.hidden = false; scrollTo(0, 0); steps.scrollTop = 0;

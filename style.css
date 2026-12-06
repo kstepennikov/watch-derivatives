@@ -36,7 +36,7 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 #display.err { background: #4a1512; animation: shake .38s; }
 @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 
-#keypad { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 3px; padding: 2px 8px 12px; }
+#keypad { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 1fr; gap: 3px; padding: 2px 8px 12px; }
 .key { border: 0; border-radius: 14px; font: 500 15px/1 inherit; color: #fff; background: #333336; padding: 0;
   transition: transform .08s, filter .15s; touch-action: manipulation; cursor: pointer; }
 .key:active, .key.hit { transform: scale(.9); filter: brightness(1.5); }
@@ -44,7 +44,7 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 .key.fn { background: #4a4a4e; font-size: 12.5px; font-weight: 600; }
 .key.fn.sm { font-size: 10.5px; letter-spacing: -.3px; }
 .key.sys { background: #5a5a5f; }
-.key.eq { background: var(--green); color: #000; font-size: 20px; font-weight: 700; grid-column: span 2; }
+.key.eq { background: var(--green); color: #000; font-size: 20px; font-weight: 700; grid-column: span 3; }
 .key.danger { background: #5b1f1b; color: #ff6a5f; }
 .key i { font-family: Georgia, "Times New Roman", serif; }
 
@@ -100,7 +100,7 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 #fx sup { font-size: .7em; vertical-align: .6em; line-height: 0; }
 .key.pow .pw-ico { font-size: 15px; letter-spacing: -.5px; }
 .key.pow .pw-ico sup { font-size: .6em; vertical-align: .7em; }
-.key.eq.half { grid-column: span 1; }
+.key.eq.half { grid-column: span 2; }
 .key.exit { background: #fff; color: #c46f00; font-size: 14px; font-weight: 700; animation: pop .25s cubic-bezier(.2,1.3,.4,1); }
 .key.exit .pw-ico { font-size: 12px; }
 .key.exit .pw-ico sup { font-size: .6em; vertical-align: .7em; }
@@ -140,3 +140,32 @@ body.bare #display { height: 34px; margin: 2px 4px 4px; }
 .fx-line sup { font-size: .62em; vertical-align: .62em; line-height: 0; margin-left: 1px; }
 body.bare #stepView { min-height: 100vh; }
 body.bare #steps { overflow: visible; flex: none; padding-bottom: 28px; }
+
+/* v6: дробь при вводе */
+.ifrac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .7em; line-height: 1.08; margin: 0 2px; }
+.ifrac > .inum { border-bottom: 1.5px solid currentColor; padding: 0 2px 1px; }
+.ifrac > .iden { padding: 1px 2px 0; }
+.ifrac .slot { width: .7em; height: .8em; }
+.ifrac sup { font-size: .7em; }
+.key .fr-ico { display: inline-flex; flex-direction: column; font-size: 7px; line-height: 7px; vertical-align: middle; margin-right: 1px; }
+.key .fr-ico b { font-weight: 400; }
+#fx .ifrac { font-size: .8em; }
+
+/* v6: компактная клавиатура на часах (5 столбцов × 5 рядов) */
+body.bare #display { height: 30px; margin: 2px 3px 3px; padding: 0 6px; font-size: 16px; border-radius: 9px; }
+body.bare #keypad { grid-auto-rows: 21px; gap: 3px 3px; padding: 0 3px 10px; }
+body.bare .key { font-size: 13px; line-height: 21px; border-radius: 10px; }
+body.bare .key.op { font-size: 15px; }
+body.bare .key.fn { font-size: 10.5px; }
+body.bare .key.fn.sm { font-size: 8px; letter-spacing: -.4px; }
+body.bare .key.eq { font-size: 16px; }
+body.bare .key.exit { font-size: 11px; }
+body.bare .key .pw-ico { font-size: 11px; }
+#ver { top: 2px; font-size: 7px; }
+
+/* v6: решение — цепочка равенств столбиком */
+.step.given .fx-line { font-size: 12px; color: #8e8e93; }
+.step.chain .fx-line { padding: 3px 0; border-bottom: 1px solid #2c2c2e; }
+.step.chain .fx-line:last-child { border-bottom: 0; }
+.step.chain .fx-line.ans { color: var(--green); font-weight: 500; }
+.eqs { color: #8e8e93; margin-right: 2px; }
