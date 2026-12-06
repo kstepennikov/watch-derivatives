@@ -10,8 +10,18 @@ html, body { margin: 0; height: 100%; background: #0b0b0c; overflow: hidden; ove
   background: linear-gradient(145deg, #3a3a3d, #151517); box-shadow: 0 0 0 2px #050505, 0 12px 40px rgba(0,0,0,.6);
   transform: translate(-50%, -50%) scale(var(--s, 1)); transform-origin: center; }
 #screen { position: relative; width: var(--W); height: var(--H); border-radius: 42px; background: #000; overflow: hidden; }
-body.bare #device { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-body.bare #screen { border-radius: 0; }
+/* ---- режим настоящих часов: на весь экран, прокрутка колёсиком (Digital Crown) ---- */
+body.bare { overflow: auto; height: auto; background: #000; }
+body.bare #device { position: static; transform: none; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+body.bare #screen { width: 100%; height: auto; border-radius: 0; overflow: visible; }
+body.bare .view { position: relative; inset: auto; }
+body.bare #inputView { height: 100vh; height: 100dvh; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+body.bare #resultView { min-height: 100vh; }
+body.bare #list { overflow: visible; flex: none; padding-bottom: 28px; }
+body.bare #bar { padding-top: 4px; }
+body.bare #display { flex: none; height: 30px; margin: 4px 6px 4px; }
+body.bare #keypad { min-height: 0; padding: 0 4px 4px; gap: 3px; }
+body.bare .key { border-radius: 11px; min-height: 0; }
 
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }

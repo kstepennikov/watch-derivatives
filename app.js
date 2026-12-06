@@ -8,9 +8,12 @@
   /* ---------- масштаб «часов» под экран ---------- */
   function fit() {
     const vw = innerWidth, vh = innerHeight;
-    const bare = vw <= 230 && vh <= 270;            // настоящий экран часов — без рамки
-    document.body.classList.toggle('bare', bare);
-    const pad = bare ? 0 : 24, w = 184 + pad, h = 224 + pad;
+    // настоящие часы: узкий экран (с отключённой адаптацией watchOS ширина ≈ 184–205)
+    const watch = Math.min(vw, screen.width || vw) <= 330 && /AppleWebKit/.test(navigator.userAgent) && !/iPhone|iPad|Android/.test(navigator.userAgent)
+               || Math.min(vw, screen.width || vw) <= 240;
+    document.body.classList.toggle('bare', watch);
+    if (watch) { device.style.removeProperty('--s'); return; }
+    const w = 184 + 24, h = 224 + 24;
     device.style.setProperty('--s', Math.min(vw / w, vh / h, 3.2).toFixed(3));
   }
   addEventListener('resize', fit); fit();
@@ -176,13 +179,14 @@
     }
     ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false;
     list.innerHTML = ''; list.scrollTop = 0;
-    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + renderExpr(expr.replace(/\{\}/g, ''), false);
-    inputView.hidden = true; resultView.hidden = false;
+    const shown = expr.replace(/\{\}/g, ''), miss = (shown.match(/\(/g) || []).length - (shown.match(/\)/g) || []).length;
+    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + renderExpr(shown + ')'.repeat(Math.max(0, miss)), false);
+    inputView.hidden = true; resultView.hidden = false; scrollTo(0, 0);
     buzz([12, 30, 12]);
     for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
     moreBtn();
   }
-  function back() { resultView.hidden = true; inputView.hidden = false; showExpr(); }
+  function back() { resultView.hidden = true; inputView.hidden = false; scrollTo(0, 0); showExpr(); }
   $('backBtn').addEventListener('click', () => { buzz(8); back(); });
 
   /* ---------- старт ---------- */
