@@ -77,3 +77,20 @@ body.bare #screen { border-radius: 0; }
 .rad .rs { font-size: 1.05em; }
 .rad .rb { border-top: 1.5px solid currentColor; padding: 0 .1em; margin-top: .22em; line-height: 1.25; }
 .t { white-space: nowrap; }
+
+/* ---- показатель степени при вводе ---- */
+#exprText sup { font-size: .62em; vertical-align: .75em; line-height: 0; color: #ffcc66; }
+#exprText sup sup { color: #ffd98c; }
+#exprText i, #fx i { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+#display { font-family: -apple-system, "SF Pro Rounded", system-ui, sans-serif; font-weight: 500; font-size: 19px; }
+#display.pw { box-shadow: inset 0 0 0 1.5px var(--orange); }
+.slot { display: inline-block; width: .55em; height: .75em; border: 1.5px dashed #ffcc66; border-radius: 2px; vertical-align: -.05em; margin-left: 1px; }
+.caret { display: inline-block; width: 1.5px; height: 1em; background: var(--orange); vertical-align: -.12em; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#fx sup { font-size: .7em; vertical-align: .6em; line-height: 0; }
+.key.pow .pw-ico { font-size: 15px; letter-spacing: -.5px; }
+.key.pow .pw-ico sup { font-size: .6em; vertical-align: .7em; }
+.key.eq.half { grid-column: span 1; }
+.key.exit { background: #fff; color: #c46f00; font-size: 14px; font-weight: 700; animation: pop .25s cubic-bezier(.2,1.3,.4,1); }
+.key.exit .pw-ico { font-size: 12px; }
+.key.exit .pw-ico sup { font-size: .6em; vertical-align: .7em; }

@@ -37,13 +37,39 @@
       ['123', 'C', '=']
     ]
   };
-  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e^(', '√': '√(',
+  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(',
     'arcsin': 'arcsin(', 'arccos': 'arccos(', 'arctg': 'arctg(', 'arcctg': 'arcctg(', 'sh': 'sh(', 'ch': 'ch(', 'th': 'th(' };
-  let page = 'main', expr = '';
+  let page = 'main', expr = '', powKey = null, powMode = false;
+  const POW_LABEL = '<span class="pw-ico">□<sup>□</sup></span>';
+  // внутреннее представление: «{» — начало показателя, «}» — конец
+  const depth = s => { let d = 0; for (const c of s) { if (c === '{') d++; else if (c === '}') d--; } return d; };
+  const inPow = () => depth(expr) > 0;
+  const esc = c => c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '&' ? '&amp;' : c;
+  function renderExpr(s, caret) {
+    let out = '', d = 0;
+    for (const c of s) {
+      if (c === '{') { out += '<sup>'; d++; }
+      else if (c === '}') { out += '</sup>'; d--; }
+      else if (c === 'x') out += '<i>x</i>';
+      else out += esc(c);
+    }
+    if (caret) { if (s.endsWith('{')) out += '<span class="slot"></span>'; out += '<span class="caret"></span>'; }
+    while (d-- > 0) out += '</sup>';
+    return out;
+  }
+  const toParse = s => s.replace(/\{/g, '^(').replace(/\}/g, ')');
+  function updatePowKey() {
+    const on = inPow();
+    if (on !== powMode) renderKeys();
+    display.classList.toggle('pw', on);
+  }
 
   function renderKeys() {
     keypad.innerHTML = '';
-    PAGES[page].flat().forEach(k => {
+    let keys = PAGES[page].flat();
+    powMode = inPow();
+    if (powMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя
+    keys.forEach(k => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'key'; b.dataset.k = k;
       if ('÷×−+^'.includes(k) && k.length === 1) b.classList.add('op');
@@ -53,21 +79,37 @@
       if (k === 'ƒ' || k === '123' || k === '⌫') b.classList.add('sys');
       if (k === 'C') b.classList.add('danger');
       if (k === '=') b.classList.add('eq');
-      b.innerHTML = k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      if (k === '=' && powMode) b.classList.add('half');
+      if (k === '→') b.classList.add('exit');
+      if (k === '^') { b.classList.add('pow'); powKey = b; }
+      b.innerHTML = k === '→' ? '<span class="pw-ico">□<sup>□</sup></span>↘' : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
   }
   function showExpr() {
     exprText.classList.toggle('ph', !expr);
-    exprText.textContent = expr || 'f(x)';
+    if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = 'f(x)';
     exprText.scrollLeft = exprText.scrollWidth;
+    updatePowKey();
   }
   function press(k) {
     if (k === 'ƒ') { page = 'fn'; renderKeys(); return; }
     if (k === '123') { page = 'main'; renderKeys(); return; }
     if (k === 'C') { expr = ''; showExpr(); return; }
-    if (k === '⌫') { expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|√|e\^)\($|.$/, ''); showExpr(); return; }
+    if (k === '⌫') {
+      if (expr.endsWith('}')) expr = expr.slice(0, -1);              // вернуться в показатель
+      else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|√)\($|.$/, '');
+      showExpr(); return;
+    }
     if (k === '=') { go(); return; }
+    if (k === '→') {                                                    // выйти из показателя
+      if (expr.endsWith('{')) expr = expr.slice(0, -1); else expr += '}';
+      showExpr(); return;
+    }
+    if (k === '^') {
+      if (!expr || /[+−×÷({]$/.test(expr)) { buzz([20, 30, 20]); return; }  // нет основания
+      expr += '{'; showExpr(); return;
+    }
     expr += INSERT[k] || k;
     if (page === 'fn' && INSERT[k]) { page = 'main'; renderKeys(); }   // после функции — обратно к цифрам
     showExpr();
@@ -82,6 +124,8 @@
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
+    else if (e.key === 'ArrowRight' && inPow()) press('→');
+    else if (e.key === '^') { e.preventDefault(); press('^'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       const m = { '*': '×', '/': '÷', '-': '−' }; expr += m[e.key] || e.key; showExpr();
     }
@@ -125,14 +169,14 @@
 
   function go() {
     let parsed;
-    try { parsed = CAS.parse(expr); CAS.derive(parsed, 1); }
+    try { parsed = CAS.parse(toParse(expr)); CAS.derive(parsed, 1); }
     catch (e) {
       buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
       exprText.textContent = e.message; exprText.classList.add('ph'); setTimeout(showExpr, 1400); return;
     }
     ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false;
     list.innerHTML = ''; list.scrollTop = 0;
-    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + expr.replace(/\^(-?[0-9.]+|[x−-]x|x|\([^()]*\))/g, '<sup>$1</sup>');
+    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + renderExpr(expr.replace(/\{\}/g, ''), false);
     inputView.hidden = true; resultView.hidden = false;
     buzz([12, 30, 12]);
     for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
@@ -144,5 +188,9 @@
   /* ---------- старт ---------- */
   renderKeys(); showExpr();
   const q = new URLSearchParams(location.search).get('f');
-  if (q) { expr = q; showExpr(); go(); }
+  if (q) {
+    expr = q.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}')
+            .replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+    showExpr(); go();
+  }
 })();

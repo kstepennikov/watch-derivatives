@@ -196,12 +196,20 @@
     }
     return [np, -d];
   }
+  const isMono = f => isNum(f) || f.t === 'var' || (f.t === 'pow' && f.b.t === 'var' && isNum(f.e));
+  function canDistribute(m) {   // c·xⁿ·(сумма) → раскрыть скобки
+    const sums = m.a.filter(f => f.t === 'add');
+    return sums.length === 1 && sums[0].a.length <= 8 && m.a.every(f => f.t === 'add' || isMono(f));
+  }
   function sAdd(args) {
     const flat = [];
     for (const a of args) {
       const s = S(a);
       if (s.t === 'add') flat.push(...s.a);
-      else if (s.t === 'mul' && s.a.length === 2 && isNum(s.a[0]) && s.a[1].t === 'add') s.a[1].a.forEach(t => flat.push(sMul([s.a[0], t])));
+      else if (s.t === 'mul' && canDistribute(s)) {
+        const sum = s.a.find(f => f.t === 'add'), others = s.a.filter(f => f !== sum);
+        sum.a.forEach(t => flat.push(sMul(others.concat([t]))));
+      }
       else flat.push(s);
     }
     // после раскрытия возможны вложенные суммы
