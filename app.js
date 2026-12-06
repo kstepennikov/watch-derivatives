@@ -8,9 +8,9 @@
   /* ---------- масштаб «часов» под экран ---------- */
   function fit() {
     const vw = innerWidth, vh = innerHeight;
-    // настоящие часы: узкий экран (с отключённой адаптацией watchOS ширина ≈ 184–205)
-    const watch = Math.min(vw, screen.width || vw) <= 330 && /AppleWebKit/.test(navigator.userAgent) && !/iPhone|iPad|Android/.test(navigator.userAgent)
-               || Math.min(vw, screen.width || vw) <= 240;
+    // часы и телефоны — на весь экран; корпус часов рисуется только на больших экранах
+    const sw = Math.min(screen.width || vw, screen.height || vh);
+    const watch = vw < 420 || sw < 420;
     document.body.classList.toggle('bare', watch);
     if (watch) { device.style.removeProperty('--s'); return; }
     const w = 184 + 24, h = 224 + 24;

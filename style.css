@@ -104,3 +104,5 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 .key.exit { background: #fff; color: #c46f00; font-size: 14px; font-weight: 700; animation: pop .25s cubic-bezier(.2,1.3,.4,1); }
 .key.exit .pw-ico { font-size: 12px; }
 .key.exit .pw-ico sup { font-size: .6em; vertical-align: .7em; }
+#display { position: relative; }
+#ver { position: absolute; left: 6px; top: 3px; font-size: 8px; color: #48484a; }
