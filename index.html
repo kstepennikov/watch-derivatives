@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="f′(x)">
+<meta name="theme-color" content="#000000">
+<title>f′(x) — производные</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="device">
+  <div id="screen">
+
+    <!-- Экран ввода -->
+    <section id="inputView" class="view">
+      <div id="display" aria-live="polite"><span id="exprText" class="ph">f(x)</span></div>
+      <div id="keypad"></div>
+    </section>
+
+    <!-- Экран результатов -->
+    <section id="resultView" class="view" hidden>
+      <header id="bar">
+        <button id="backBtn" aria-label="Изменить выражение">‹</button>
+        <div id="fx"></div>
+      </header>
+      <div id="list"></div>
+    </section>
+
+  </div>
+</div>
+<script src="cas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

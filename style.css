@@ -1,0 +1,79 @@
+/* Apple Watch Series 5, 44 мм: 368×448 px = 184×224 pt */
+:root { --W: 184px; --H: 224px; --orange: #ff9f0a; --green: #30d158; --blue: #0a84ff; --red: #ff453a; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; background: #0b0b0c; overflow: hidden; overscroll-behavior: none;
+  font-family: -apple-system, "SF Pro Rounded", "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif; color: #fff;
+  -webkit-user-select: none; user-select: none; }
+
+/* корпус часов, масштабируется скриптом под экран */
+#device { position: fixed; left: 50%; top: 50%; padding: 12px; border-radius: 54px;
+  background: linear-gradient(145deg, #3a3a3d, #151517); box-shadow: 0 0 0 2px #050505, 0 12px 40px rgba(0,0,0,.6);
+  transform: translate(-50%, -50%) scale(var(--s, 1)); transform-origin: center; }
+#screen { position: relative; width: var(--W); height: var(--H); border-radius: 42px; background: #000; overflow: hidden; }
+body.bare #device { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+body.bare #screen { border-radius: 0; }
+
+.view { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.view[hidden] { display: none; }
+
+/* ---- ввод ---- */
+#display { height: 38px; margin: 10px 14px 4px; display: flex; align-items: center; justify-content: flex-end;
+  font: 600 17px/1 ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; overflow: hidden;
+  border-radius: 10px; background: #1c1c1e; padding: 0 8px; transition: background .2s, transform .2s; }
+#display .ph { color: #636366; }
+#exprText { display: block; max-width: 100%; overflow-x: auto; scrollbar-width: none; direction: ltr; }
+#exprText::-webkit-scrollbar { display: none; }
+#display.err { background: #4a1512; animation: shake .38s; }
+@keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+
+#keypad { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 3px; padding: 2px 8px 12px; }
+.key { border: 0; border-radius: 14px; font: 500 15px/1 inherit; color: #fff; background: #333336; padding: 0;
+  transition: transform .08s, filter .15s; touch-action: manipulation; cursor: pointer; }
+.key:active, .key.hit { transform: scale(.9); filter: brightness(1.5); }
+.key.op { background: var(--orange); font-size: 18px; }
+.key.fn { background: #4a4a4e; font-size: 12.5px; font-weight: 600; }
+.key.fn.sm { font-size: 10.5px; letter-spacing: -.3px; }
+.key.sys { background: #5a5a5f; }
+.key.eq { background: var(--green); color: #000; font-size: 20px; font-weight: 700; grid-column: span 2; }
+.key.danger { background: #5b1f1b; color: #ff6a5f; }
+.key i { font-family: Georgia, "Times New Roman", serif; }
+
+/* ---- результаты ---- */
+#bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; }
+#backBtn { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #333336; color: var(--orange);
+  font-size: 22px; line-height: 24px; padding: 0 0 2px; cursor: pointer; transition: transform .08s; }
+#backBtn:active { transform: scale(.88); }
+#fx { flex: 1; min-width: 0; font-size: 13px; color: #aeaeb2; white-space: nowrap; overflow-x: auto; scrollbar-width: none; text-align: right; }
+#fx::-webkit-scrollbar { display: none; }
+#list { flex: 1; overflow-y: auto; padding: 4px 8px 22px; scrollbar-width: none; scroll-behavior: smooth; }
+#list::-webkit-scrollbar { display: none; }
+
+.card { background: #1c1c1e; border-radius: 14px; padding: 8px 10px 10px; margin-bottom: 6px;
+  animation: pop .38s cubic-bezier(.2,1.3,.4,1) both; animation-delay: var(--d, 0s); }
+@keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.92); } to { opacity: 1; transform: none; } }
+.card .lbl { font: italic 600 13px/1 Georgia, "Times New Roman", serif; margin-bottom: 6px; color: var(--c, var(--orange)); }
+.card .lbl sup { font-size: 9px; }
+.card .val { font-size: 17px; line-height: 1.55; overflow-x: auto; scrollbar-width: none; color: #fff; word-break: keep-all; }
+.card .val::-webkit-scrollbar { display: none; }
+.card.error .val { color: var(--red); font-size: 13px; }
+.card .val.big { font-size: 14px; }
+.card .val.huge { font-size: 12px; }
+.more { display: block; width: 100%; height: 36px; border: 0; border-radius: 18px; background: var(--orange); color: #000;
+  font: 700 14px/1 inherit; margin-top: 4px; cursor: pointer; transition: transform .08s; }
+.more:active { transform: scale(.94); }
+.more[disabled] { background: #333336; color: #8e8e93; }
+
+/* ---- математическая вёрстка ---- */
+.val i, #fx i { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+.val sup { font-size: .62em; vertical-align: .62em; line-height: 0; margin-left: 1px; }
+.op { margin: 0 .28em; color: #ffcc66; }
+.sp { display: inline-block; width: .08em; }
+.dot { margin: 0 .12em; color: #8e8e93; }
+.pr { color: #98989f; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.2; margin: 0 .12em; }
+.frac > .fn { border-bottom: 1.5px solid currentColor; padding: 0 .2em .06em; }
+.frac > .fd { padding: .06em .2em 0; }
+.rad { display: inline-flex; align-items: stretch; }
+.rad .rs { font-size: 1.05em; }
+.rad .rb { border-top: 1.5px solid currentColor; padding: 0 .1em; margin-top: .22em; line-height: 1.25; }
+.t { white-space: nowrap; }

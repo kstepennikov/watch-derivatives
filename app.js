@@ -1,0 +1,148 @@
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const device = $('device'), inputView = $('inputView'), resultView = $('resultView');
+  const exprText = $('exprText'), display = $('display'), keypad = $('keypad');
+  const list = $('list'), fx = $('fx');
+
+  /* ---------- масштаб «часов» под экран ---------- */
+  function fit() {
+    const vw = innerWidth, vh = innerHeight;
+    const bare = vw <= 230 && vh <= 270;            // настоящий экран часов — без рамки
+    document.body.classList.toggle('bare', bare);
+    const pad = bare ? 0 : 24, w = 184 + pad, h = 224 + pad;
+    device.style.setProperty('--s', Math.min(vw / w, vh / h, 3.2).toFixed(3));
+  }
+  addEventListener('resize', fit); fit();
+
+  /* ---------- «реакции»: вибро + анимации ---------- */
+  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+  /* ---------- клавиатура ---------- */
+  const PAGES = {
+    main: [
+      ['(', ')', '^', '⌫'],
+      ['7', '8', '9', '÷'],
+      ['4', '5', '6', '×'],
+      ['1', '2', '3', '−'],
+      ['0', '.', 'x', '+'],
+      ['ƒ', 'C', '=']
+    ],
+    fn: [
+      ['sin', 'cos', 'tg', 'ctg'],
+      ['ln', 'eˣ', '√', 'π'],
+      ['arcsin', 'arccos', 'arctg', 'arcctg'],
+      ['sh', 'ch', 'th', 'e'],
+      ['x', '(', ')', '⌫'],
+      ['123', 'C', '=']
+    ]
+  };
+  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e^(', '√': '√(',
+    'arcsin': 'arcsin(', 'arccos': 'arccos(', 'arctg': 'arctg(', 'arcctg': 'arcctg(', 'sh': 'sh(', 'ch': 'ch(', 'th': 'th(' };
+  let page = 'main', expr = '';
+
+  function renderKeys() {
+    keypad.innerHTML = '';
+    PAGES[page].flat().forEach(k => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'key'; b.dataset.k = k;
+      if ('÷×−+^'.includes(k) && k.length === 1) b.classList.add('op');
+      if (page === 'fn' && k.length > 1 && !['123'].includes(k) && k !== 'eˣ') b.classList.add('fn');
+      if (k === 'eˣ' || k === '√') b.classList.add('fn');
+      if (k.length >= 5) b.classList.add('sm');
+      if (k === 'ƒ' || k === '123' || k === '⌫') b.classList.add('sys');
+      if (k === 'C') b.classList.add('danger');
+      if (k === '=') b.classList.add('eq');
+      b.innerHTML = k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      keypad.appendChild(b);
+    });
+  }
+  function showExpr() {
+    exprText.classList.toggle('ph', !expr);
+    exprText.textContent = expr || 'f(x)';
+    exprText.scrollLeft = exprText.scrollWidth;
+  }
+  function press(k) {
+    if (k === 'ƒ') { page = 'fn'; renderKeys(); return; }
+    if (k === '123') { page = 'main'; renderKeys(); return; }
+    if (k === 'C') { expr = ''; showExpr(); return; }
+    if (k === '⌫') { expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|√|e\^)\($|.$/, ''); showExpr(); return; }
+    if (k === '=') { go(); return; }
+    expr += INSERT[k] || k;
+    if (page === 'fn' && INSERT[k]) { page = 'main'; renderKeys(); }   // после функции — обратно к цифрам
+    showExpr();
+  }
+  keypad.addEventListener('click', e => {
+    const b = e.target.closest('.key'); if (!b) return;
+    buzz(8); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 90);
+    press(b.dataset.k);
+  });
+  addEventListener('keydown', e => {
+    if (inputView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); go(); }
+    else if (e.key === 'Backspace') press('⌫');
+    else if (e.key === 'Escape') press('C');
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      const m = { '*': '×', '/': '÷', '-': '−' }; expr += m[e.key] || e.key; showExpr();
+    }
+  });
+
+  /* ---------- результаты ---------- */
+  const COLORS = ['#ff9f0a', '#30d158', '#0a84ff', '#bf5af2', '#ff375f', '#64d2ff', '#ffd60a'];
+  const PRIMES = ['′', '″', '‴', '⁗'];
+  let ast = null, cur = null, order = 0, failed = false;
+  const MAX = 12;
+
+  function label(n) { return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(<i>x</i>)' : '<i>f</i><sup>(' + n + ')</sup>(<i>x</i>)'; }
+
+  function addCard(delay) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.style.setProperty('--d', (delay || 0) + 's'); card.style.setProperty('--c', COLORS[(order) % COLORS.length]);
+    order++;
+    let html, err = false;
+    try {
+      cur = CAS.derive(cur, 1);
+      html = CAS.toHTML(cur);
+    } catch (e) { err = true; failed = true; html = e.message === 'Слишком громоздко' ? 'Слишком громоздко для часов' : 'Не удалось вычислить'; }
+    card.classList.toggle('error', err);
+    card.innerHTML = '<div class="lbl">' + label(order) + ' =</div><div class="val"></div>';
+    const val = card.querySelector('.val'); val.innerHTML = html;
+    list.insertBefore(card, list.querySelector('.more'));
+    if (!err) { const len = val.textContent.length; if (len > 70) val.classList.add('huge'); else if (len > 32) val.classList.add('big'); }
+    return card;
+  }
+  function moreBtn() {
+    let b = list.querySelector('.more');
+    if (!b) { b = document.createElement('button'); b.className = 'more'; b.type = 'button'; list.appendChild(b); }
+    b.disabled = failed || order >= MAX;
+    b.innerHTML = failed ? 'Дальше нельзя' : order >= MAX ? 'Хватит :)' : '+ ещё <i>f</i>' + (order + 1 <= 4 ? PRIMES[order] : '<sup>(' + (order + 1) + ')</sup>');
+    list.appendChild(b);
+  }
+  list.addEventListener('click', e => {
+    if (!e.target.closest('.more') || e.target.closest('.more').disabled) return;
+    buzz(10); const c = addCard(0); moreBtn(); c.scrollIntoView({ block: 'nearest' });
+  });
+
+  function go() {
+    let parsed;
+    try { parsed = CAS.parse(expr); CAS.derive(parsed, 1); }
+    catch (e) {
+      buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
+      exprText.textContent = e.message; exprText.classList.add('ph'); setTimeout(showExpr, 1400); return;
+    }
+    ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false;
+    list.innerHTML = ''; list.scrollTop = 0;
+    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + expr.replace(/\^(-?[0-9.]+|[x−-]x|x|\([^()]*\))/g, '<sup>$1</sup>');
+    inputView.hidden = true; resultView.hidden = false;
+    buzz([12, 30, 12]);
+    for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
+    moreBtn();
+  }
+  function back() { resultView.hidden = true; inputView.hidden = false; showExpr(); }
+  $('backBtn').addEventListener('click', () => { buzz(8); back(); });
+
+  /* ---------- старт ---------- */
+  renderKeys(); showExpr();
+  const q = new URLSearchParams(location.search).get('f');
+  if (q) { expr = q; showExpr(); go(); }
+})();
