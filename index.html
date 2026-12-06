@@ -9,18 +9,28 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="f′(x)">
 <meta name="theme-color" content="#000000">
-<title>f′(x) — производные</title>
+<title>Калькулятор: производные, интегралы, Тейлор</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="device">
   <div id="screen">
 
+    <!-- Меню калькуляторов -->
+    <section id="menuView" class="view">
+      <div id="menuTitle">Калькулятор</div>
+      <button class="mbtn" data-mode="der" style="--c:#ff9f0a"><span class="mi"><span><i>f</i>′</span></span><span class="mt">Производные</span></button>
+      <button class="mbtn" data-mode="int" style="--c:#30d158"><span class="mi">∫</span><span class="mt">Интегралы</span></button>
+      <button class="mbtn" data-mode="tay" style="--c:#0a84ff"><span class="mi"><span><i>T</i><sub>n</sub></span></span><span class="mt">Формула Тейлора</span></button>
+      <div id="ver">v7</div>
+    </section>
+
     <!-- Экран ввода -->
-    <section id="inputView" class="view">
-      <div id="display" aria-live="polite"><span id="ver">v6</span><span id="exprText" class="ph">f(x)</span></div>
+    <section id="inputView" class="view" hidden>
+      <div id="display" aria-live="polite"><button id="modeBtn" type="button" aria-label="Меню">‹</button><span id="exprText" class="ph">f(x)</span></div>
+      <div id="chips" hidden></div>
       <div id="keypad"></div>
     </section>
 
@@ -44,7 +54,7 @@
 
   </div>
 </div>
-<script src="cas.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="cas.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

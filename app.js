@@ -1,9 +1,12 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const device = $('device'), inputView = $('inputView'), resultView = $('resultView');
-  const exprText = $('exprText'), display = $('display'), keypad = $('keypad');
+  const device = $('device'), menuView = $('menuView'), inputView = $('inputView'), resultView = $('resultView');
+  const exprText = $('exprText'), display = $('display'), keypad = $('keypad'), chips = $('chips');
   const list = $('list'), fx = $('fx');
+  const stepView = $('stepView'), steps = $('steps'), stitle = $('stitle');
+  const VIEWS = [menuView, inputView, resultView, stepView];
+  function show(v) { VIEWS.forEach(x => { x.hidden = x !== v; }); scrollTo(0, 0); }
 
   /* ---------- масштаб «часов» под экран ---------- */
   function fit() {
@@ -20,6 +23,39 @@
 
   /* ---------- «реакции»: вибро + анимации ---------- */
   const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  function shake(msg) {
+    buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
+    exprText.textContent = msg; exprText.classList.add('ph'); setTimeout(showExpr, 1500);
+  }
+
+  /* ---------- режимы и поля ввода ---------- */
+  const MODES = {
+    der: { badge: '<i>f</i>′', name: 'Производные' },
+    int: { badge: '∫', name: 'Интегралы' },
+    tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' }
+  };
+  let mode = 'der', active = 'f';
+  const fields = { f: '', x0: '0', n: '3', x: '' };
+  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию' };
+  const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>' };
+  function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
+  function renderChips() {
+    chips.hidden = mode !== 'tay';
+    if (chips.hidden) return;
+    chips.innerHTML = ['f', 'x0', 'n', 'x'].map(k => {
+      const v = k === active ? expr : fields[k];
+      const val = k === 'f' ? '' : '=' + (v ? renderExpr(v, false) : '…');
+      return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + CHIP[k] + val + '</button>';
+    }).join('');
+  }
+  chips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { buzz(6); setField(c.dataset.f); } });
+  function openMode(m) {
+    mode = m; fields[active] = expr; active = 'f'; expr = fields.f;
+    $('modeBtn').innerHTML = '‹ ' + MODES[m].badge;
+    show(inputView); showExpr();
+  }
+  menuView.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { buzz(10); openMode(b.dataset.mode); } });
+  $('modeBtn').addEventListener('click', e => { e.stopPropagation(); buzz(8); fields[active] = expr; show(menuView); });
 
   /* ---------- клавиатура ---------- */
   const PAGES = {
@@ -128,9 +164,10 @@
   }
   function showExpr() {
     exprText.classList.toggle('ph', !expr);
-    if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = 'f(x)';
+    if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = PH[active] || 'f(x)';
+    display.classList.toggle('integral', mode === 'int' && active === 'f');
     exprText.scrollLeft = exprText.scrollWidth;
-    updatePowKey();
+    updatePowKey(); renderChips();
   }
   function press(k) {
     if (k === 'ƒ') { page = 'fn'; renderKeys(); return; }
@@ -173,11 +210,13 @@
   });
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
-    if (inputView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
+    if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
     else if (e.key === 'ArrowRight' && inPow()) press('→');
+    else if (e.key === 'Tab' && mode === 'tay') { e.preventDefault(); const o = ['f', 'x0', 'n', 'x']; setField(o[(o.indexOf(active) + 1) % 4]); }
     else if (e.key === '^') { e.preventDefault(); press('^'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       if (e.key === '/') { press('÷'); return; }
@@ -185,94 +224,199 @@
     }
   });
 
-  /* ---------- результаты ---------- */
+  /* ---------- общее для результатов ---------- */
   const COLORS = ['#ff9f0a', '#30d158', '#0a84ff', '#bf5af2', '#ff375f', '#64d2ff', '#ffd60a'];
   const PRIMES = ['′', '″', '‴', '⁗'];
-  let ast = null, cur = null, order = 0, failed = false, derivs = [], listScroll = 0;
-  const stepView = $('stepView'), steps = $('steps'), stitle = $('stitle');
   const MAX = 12;
+  let ast = null, cur = null, order = 0, failed = false, derivs = [], listScroll = 0;
+  let intRes = null, tayRes = null;
+  const bare = () => document.body.classList.contains('bare');
+  function label(n, arg) {
+    arg = arg || '<i>x</i>';
+    if (n === 0) return '<i>f</i>(' + arg + ')';
+    return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(' + arg + ')' : '<i>f</i><sup>(' + n + ')</sup>(' + arg + ')';
+  }
+  function parseField(s, allowX) {
+    const node = CAS.parse(toParse(s));
+    if (!allowX && CAS.hasX(node)) throw new Error('Здесь не должно быть x');
+    return node;
+  }
+  function shownExpr(s) {
+    const t = s.replace(/\{\}/g, ''), miss = (t.match(/\(/g) || []).length - (t.match(/\)/g) || []).length;
+    return renderExpr(t + ')'.repeat(Math.max(0, miss)), false);
+  }
+  function card(lbl, html, opts) {
+    opts = opts || {};
+    const c = document.createElement('div'); c.className = 'card' + (opts.cls ? ' ' + opts.cls : '');
+    c.style.setProperty('--d', (opts.delay || 0) + 's'); c.style.setProperty('--c', opts.color || COLORS[0]);
+    if (opts.k !== undefined) c.dataset.k = opts.k;
+    c.innerHTML = '<div class="lbl">' + lbl + (opts.tap ? '<span class="go">решение ›</span>' : '') + '</div><div class="val"></div>';
+    const v = c.querySelector('.val'); v.innerHTML = html;
+    const len = v.textContent.length; if (len > 70) v.classList.add('huge'); else if (len > 32) v.classList.add('big');
+    if (!opts.tap) c.classList.add('static');
+    list.appendChild(c);
+    return c;
+  }
+  function fmt(v) {
+    if (!isFinite(v)) return '—';
+    if (v === 0) return '0';
+    const a = Math.abs(v);
+    if (a < 1e-4 || a >= 1e7) {
+      const e = Math.floor(Math.log10(a)), m = v / Math.pow(10, e);
+      return (+m.toFixed(3)).toString().replace('-', '−').replace('.', ',') + '·10<sup>' + String(e).replace('-', '−') + '</sup>';
+    }
+    return (+v.toPrecision(7)).toString().replace('-', '−').replace('.', ',');
+  }
 
-  function label(n) { if (n === 0) return '<i>f</i>(<i>x</i>)'; return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(<i>x</i>)' : '<i>f</i><sup>(' + n + ')</sup>(<i>x</i>)'; }
-
+  /* ---------- производные ---------- */
   function addCard(delay) {
-    const card = document.createElement('div'); card.className = 'card';
-    card.style.setProperty('--d', (delay || 0) + 's'); card.style.setProperty('--c', COLORS[(order) % COLORS.length]);
     order++;
     let html, err = false;
-    try {
-      cur = CAS.derive(cur, 1);
-      derivs[order] = cur;
-      html = CAS.toHTML(cur);
-    } catch (e) { err = true; failed = true; html = e.message === 'Слишком громоздко' ? 'Слишком громоздко для часов' : 'Не удалось вычислить'; }
-    card.classList.toggle('error', err);
-    card.dataset.k = order;
-    card.innerHTML = '<div class="lbl">' + label(order) + ' =' + (err ? '' : '<span class="go">решение ›</span>') + '</div><div class="val"></div>';
-    const val = card.querySelector('.val'); val.innerHTML = html;
-    list.insertBefore(card, list.querySelector('.more'));
-    if (!err) { const len = val.textContent.length; if (len > 70) val.classList.add('huge'); else if (len > 32) val.classList.add('big'); }
-    return card;
+    try { cur = CAS.derive(cur, 1); derivs[order] = cur; html = CAS.toHTML(cur); }
+    catch (e) { err = true; failed = true; html = e.message === 'Слишком громоздко' ? 'Слишком громоздко для часов' : 'Не удалось вычислить'; }
+    const c = card(label(order) + ' =', html, { delay, color: COLORS[(order - 1) % COLORS.length], k: order, tap: !err, cls: err ? 'error' : '' });
+    list.insertBefore(c, list.querySelector('.more'));
+    return c;
   }
   function moreBtn() {
     let b = list.querySelector('.more');
-    if (!b) { b = document.createElement('button'); b.className = 'more'; b.type = 'button'; list.appendChild(b); }
+    if (!b) { b = document.createElement('button'); b.className = 'more'; b.type = 'button'; }
     b.disabled = failed || order >= MAX;
     b.innerHTML = failed ? 'Дальше нельзя' : order >= MAX ? 'Хватит :)' : '+ ещё <i>f</i>' + (order + 1 <= 4 ? PRIMES[order] : '<sup>(' + (order + 1) + ')</sup>');
     list.appendChild(b);
   }
   list.addEventListener('click', e => {
-    const card = e.target.closest('.card');
-    if (card && !card.classList.contains('error')) { buzz(8); openSteps(+card.dataset.k); return; }
-    if (!e.target.closest('.more') || e.target.closest('.more').disabled) return;
-    buzz(10); const c = addCard(0); moreBtn(); c.scrollIntoView({ block: 'nearest' });
+    const c = e.target.closest('.card');
+    if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); openSteps(c.dataset.k); return; }
+    const m = e.target.closest('.more');
+    if (!m || m.disabled) return;
+    buzz(10); const nc = addCard(0); moreBtn(); nc.scrollIntoView({ block: 'nearest' });
   });
 
   function go() {
-    let parsed;
-    try { parsed = CAS.parse(toParse(expr)); CAS.derive(parsed, 1); }
-    catch (e) {
-      buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
-      exprText.textContent = e.message; exprText.classList.add('ph'); setTimeout(showExpr, 1400); return;
-    }
-    ast = parsed; cur = CAS.simplify(ast); order = 0; failed = false; derivs = [cur];
+    fields[active] = expr;
+    if (!fields.f) { if (active !== 'f') setField('f'); shake('Введите f(x)'); return; }
+    let f;
+    try { f = parseField(fields.f, true); CAS.simplify(f); }
+    catch (e) { if (active !== 'f') setField('f'); shake(e.message); return; }
     list.innerHTML = ''; list.scrollTop = 0;
-    const shown = expr.replace(/\{\}/g, ''), miss = (shown.match(/\(/g) || []).length - (shown.match(/\)/g) || []).length;
-    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + renderExpr(shown + ')'.repeat(Math.max(0, miss)), false);
-    inputView.hidden = true; resultView.hidden = false; scrollTo(0, 0);
-    buzz([12, 30, 12]);
+    if (mode === 'der') return goDer(f);
+    if (mode === 'int') return goInt(f);
+    return goTay(f);
+  }
+  function goDer(f) {
+    try { CAS.derive(f, 1); } catch (e) { shake(e.message); return; }
+    ast = f; cur = CAS.simplify(ast); order = 0; failed = false; derivs = [cur];
+    fx.innerHTML = '<i>f</i>(<i>x</i>) = ' + shownExpr(fields.f);
+    show(resultView); buzz([12, 30, 12]);
     for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
     moreBtn();
   }
-  /* ---------- решение выбранной производной ---------- */
+
+  /* ---------- интегралы ---------- */
+  function goInt(f) {
+    fx.innerHTML = '∫ ' + shownExpr(fields.f) + ' <i>dx</i>';
+    show(resultView);
+    let r = null; try { r = CAS.integChain(f); } catch (e) { r = null; }
+    intRes = r;
+    if (r) {
+      buzz([12, 30, 12]);
+      card('∫ <i>f</i>(<i>x</i>) <i>dx</i> =', r.lines[r.lines.length - 1], { k: 'int', tap: r.lines.length > 1, color: COLORS[1] });
+      card('проверка', '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
+    } else {
+      buzz([30, 40, 30]);
+      card('∫ <i>f</i>(<i>x</i>) <i>dx</i>', 'Не нашёл первообразную в элементарных функциях', { cls: 'error' });
+    }
+  }
+
+  /* ---------- Тейлор ---------- */
+  function goTay(f) {
+    let x0, n, xv = null, xNode = null;
+    try { x0 = parseField(fields.x0 || '0'); } catch (e) { setField('x0'); shake(e.message); return; }
+    n = Number((fields.n || '').replace('−', '-'));
+    if (!Number.isInteger(n) || n < 0 || n > 10) { setField('n'); shake('n — целое от 0 до 10'); return; }
+    if (fields.x) {
+      try { xNode = parseField(fields.x); xv = CAS.evalNode(xNode, 0); if (!isFinite(xv)) throw new Error('Неверное x'); }
+      catch (e) { setField('x'); shake(e.message); return; }
+    }
+    let T;
+    try { T = CAS.taylor(f, x0, n); } catch (e) { setField('f'); shake(e.message); return; }
+    const x0v = CAS.evalNode(x0, 0), x0H = CAS.toHTML(CAS.simplify(x0));
+    tayRes = { T, n, x0H, f };
+    fx.innerHTML = shownExpr(fields.f) + ', <i>x</i><sub>0</sub>=' + x0H + ', <i>n</i>=' + n;
+    show(resultView); buzz([12, 30, 12]);
+    const Tn = '<i>T</i><sub>' + n + '</sub>(<i>x</i>)';
+    card(Tn + ' =', T.poly, { k: 'tay', tap: true, color: COLORS[0] });
+    card('остаток (Лагранж), ξ между <i>x</i><sub>0</sub> и <i>x</i>', '<i>R</i><sub>' + n + '</sub>(<i>x</i>) = ' + T.remH, { delay: 0.08, color: COLORS[3] });
+    card('остаток (Пеано)', '<i>R</i><sub>' + n + '</sub>(<i>x</i>) = <i>o</i>(' + T.baseH + (n ? '<sup>' + n + '</sup>' : '') + ')', { delay: 0.14, color: COLORS[2] });
+    if (xv !== null) {
+      const tv = T.terms.reduce((s, t) => s + CAS.evalNode(t, xv), 0), fv = CAS.evalNode(T.ders[0], xv);
+      let M = 0; const N = 400;
+      for (let i = 0; i <= N; i++) { const t = x0v + (xv - x0v) * i / N, v = Math.abs(CAS.evalNode(T.ders[n + 1], t)); if (isFinite(v)) M = Math.max(M, v); }
+      const bound = M * Math.pow(Math.abs(xv - x0v), n + 1) / Number(CAS.fact(n + 1));
+      const xs = CAS.toHTML(CAS.simplify(xNode));
+      card('при <i>x</i> = ' + xs, '<i>f</i>(' + xs + ') ≈ ' + '<i>T</i><sub>' + n + '</sub>(' + xs + ') = ' + fmt(tv), { delay: 0.2, color: COLORS[1] });
+      card('точное значение', '<i>f</i>(' + xs + ') = ' + fmt(fv), { delay: 0.26, color: '#8e8e93' });
+      card('погрешность', '|<i>f</i> − <i>T</i><sub>' + n + '</sub>| = ' + fmt(Math.abs(fv - tv)), { delay: 0.32, color: COLORS[4] });
+      card('оценка остатка', '|<i>R</i><sub>' + n + '</sub>| ≤ ' + frac('<i>M</i>', (n + 1) + '!') + '|<i>x</i> − <i>x</i><sub>0</sub>|<sup>' + (n + 1) + '</sup> = ' + fmt(bound) +
+        '<div class="note"><i>M</i> = max|<i>f</i><sup>(' + (n + 1) + ')</sup>| = ' + fmt(M) + '</div>', { delay: 0.38, color: COLORS[4] });
+    }
+  }
+  const frac = (a, b) => '<span class="frac"><span class="fn">' + a + '</span><span class="fd">' + b + '</span></span>';
+
+  /* ---------- экран решения ---------- */
   function openSteps(k) {
-    const prev = derivs[k - 1], res = derivs[k];
-    if (!prev || !res) return;
-    listScroll = document.body.classList.contains('bare') ? scrollY : list.scrollTop;
-    stitle.innerHTML = label(k) + ' — решение';
-    stitle.style.color = COLORS[(k - 1) % COLORS.length];
-    let lines;
-    try { lines = CAS.chain(prev); } catch (e) { lines = ['(' + CAS.toHTML(prev) + ')′', CAS.toHTML(res)]; }
-    let html = '<div class="step given"><div class="fx-line">' + label(k - 1) + ' = ' + CAS.toHTML(prev) + '</div></div>';
-    html += '<div class="step chain">' + lines.map((h, i) =>
-      '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? label(k) + ' = ' : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
-    steps.innerHTML = html;
+    let title, html;
+    if (mode === 'der' || !isNaN(+k)) {
+      k = +k; const prev = derivs[k - 1], res = derivs[k];
+      if (!prev || !res) return;
+      title = label(k) + ' — решение'; stitle.style.color = COLORS[(k - 1) % COLORS.length];
+      let lines;
+      try { lines = CAS.chain(prev); } catch (e) { lines = ['(' + CAS.toHTML(prev) + ')′', CAS.toHTML(res)]; }
+      html = given(label(k - 1) + ' = ' + CAS.toHTML(prev)) + chainBox(lines, label(k) + ' = ');
+    } else if (k === 'int') {
+      if (!intRes) return;
+      title = '∫ — решение'; stitle.style.color = COLORS[1];
+      html = chainBox(intRes.lines, '');
+    } else if (k === 'tay') {
+      if (!tayRes) return;
+      const { T, n, x0H } = tayRes;
+      title = 'Тейлор — решение'; stitle.style.color = COLORS[0];
+      const rows = [];
+      for (let i = 0; i <= n; i++) rows.push(label(i, x0H) + ' = ' + CAS.toHTML(T.vals[i]));
+      html = '<div class="step chain">' + rows.map(r => '<div class="fx-line">' + r + '</div>').join('') + '</div>';
+      const gen = '<i>T</i><sub>' + n + '</sub>(<i>x</i>) = ' + frac('<i>f</i>(<i>x</i><sub>0</sub>)', '0!') + ' + ' + frac('<i>f</i>′(<i>x</i><sub>0</sub>)', '1!') + T.baseH + ' + … + ' +
+        frac('<i>f</i><sup>(' + n + ')</sup>(<i>x</i><sub>0</sub>)', n + '!') + T.baseH + '<sup>' + n + '</sup>';
+      html += chainBox([gen.replace(/^.*? = /, ''), T.poly], '<i>T</i><sub>' + n + '</sub>(<i>x</i>) = ');
+    } else return;
+    listScroll = bare() ? scrollY : list.scrollTop;
+    stitle.innerHTML = title; steps.innerHTML = html;
     [...steps.children].forEach((el, i) => el.style.setProperty('--d', (i * 0.05) + 's'));
-    resultView.hidden = true; stepView.hidden = false; scrollTo(0, 0); steps.scrollTop = 0;
+    show(stepView); steps.scrollTop = 0;
+  }
+  const given = h => '<div class="step given"><div class="fx-line">' + h + '</div></div>';
+  function chainBox(lines, lhs) {
+    return '<div class="step chain">' + lines.map((h, i) =>
+      '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? lhs : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
   }
   function closeSteps() {
-    stepView.hidden = true; resultView.hidden = false;
-    if (document.body.classList.contains('bare')) scrollTo(0, listScroll); else list.scrollTop = listScroll;
+    show(resultView);
+    if (bare()) scrollTo(0, listScroll); else list.scrollTop = listScroll;
   }
   $('sBack').addEventListener('click', () => { buzz(8); closeSteps(); });
 
-  function back() { resultView.hidden = true; inputView.hidden = false; scrollTo(0, 0); showExpr(); }
+  function back() { show(inputView); showExpr(); }
   $('backBtn').addEventListener('click', () => { buzz(8); back(); });
 
   /* ---------- старт ---------- */
-  renderKeys(); showExpr();
-  const q = new URLSearchParams(location.search).get('f');
+  renderKeys();
+  const P = new URLSearchParams(location.search), q = P.get('f');
+  const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der' }[P.get('m')];
   if (q) {
-    expr = q.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}')
-            .replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
-    showExpr(); go();
-  }
+    fields.f = conv(q);
+    ['x0', 'n', 'x'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)); });
+    expr = fields.f; openMode(pm || 'der'); go();
+  } else if (pm) { expr = fields.f; openMode(pm); }
+  else { show(menuView); showExpr(); }
 })();
