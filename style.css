@@ -106,3 +106,13 @@ body.bare .key { border-radius: 11px; min-height: 0; }
 .key.exit .pw-ico sup { font-size: .6em; vertical-align: .7em; }
 #display { position: relative; }
 #ver { position: absolute; left: 6px; top: 3px; font-size: 8px; color: #48484a; }
+
+/* v4: на часах высота экрана (vh) определяется неверно — фиксированная высота кнопок */
+body.bare #inputView { height: auto; overflow: visible; }
+body.bare #keypad { flex: none; grid-auto-rows: 28px; gap: 4px; padding: 2px 4px 14px; }
+body.bare .key { font-size: 16px; line-height: 28px; border-radius: 14px; }
+body.bare .key.op { font-size: 19px; }
+body.bare .key.fn { font-size: 13px; }
+body.bare .key.fn.sm { font-size: 10px; }
+body.bare .key.eq { font-size: 20px; }
+body.bare #display { height: 34px; margin: 2px 4px 4px; }
