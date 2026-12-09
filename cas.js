@@ -1529,9 +1529,38 @@
       }
       const inner = serUp(S(POW(ADD([ONE, u]), al)), relUp);
       const res = serUp(b, up);
-      const hs = [par(plus1(W(u))) + alH + ' = ' + pieces.join('') + OP('+') + '<i>o</i>' + par(R(S(POW(V, relUp)))), '= ' + cut(inner, relUp)];
+      const gp = ['1'], sp2 = ['1'], uP = par(R(W(u)));
+      let at = 'α', av = wv(al);
+      for (let k = 1; k <= kmax; k++) {
+        if (k > 1) { at += '(α − ' + (k - 1) + ')'; av += par(R(al) + ' − ' + (k - 1)); }
+        const uk = k > 1 ? '<sup>' + k + '</sup>' : '';
+        gp.push(OP('+') + (k === 1 ? 'α<i>u</i>' : frac(at, k + '!') + '<i>u</i>' + uk));
+        sp2.push(OP('+') + (k === 1 ? av + DOT + uP : frac(av, k + '!') + DOT + uP + uk));
+      }
+      const hs = ['<span class="hint">общий вид (до <i>u</i>' + (kmax > 1 ? '<sup>' + kmax + '</sup>' : '') + ', остальное — в <i>o</i>):</span>',
+        '(1 + <i>u</i>)<sup>α</sup> = ' + gp.join('') + OP('+') + '<i>o</i>(<i>u</i>' + (kmax > 1 ? '<sup>' + kmax + '</sup>' : '') + ')',
+        '<span class="hint">подставляем α = ' + R(al) + ', <i>u</i> = ' + R(W(u)) + ':</span>',
+        par(plus1(W(u))) + alH + ' = ' + sp2.join('') + OP('+') + '<i>o</i>' + par(R(S(POW(V, relUp)))),
+        ...(kmax > 1 ? ['<span class="hint">считаем коэффициенты:</span>', par(plus1(W(u))) + alH + ' = ' + pieces.join('') + OP('+') + '<i>o</i>' + par(R(S(POW(V, relUp))))] : []), '= ' + cut(inner, relUp)];
       if (!one) hs.push(R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(cut(inner, relUp)) + ' = ' + cut(res, up));
       steps.push({ cap: 'Подставляем и упрощаем каждое слагаемое' + (!one ? ', потом умножаем на ' + R(W(fac)) : ''), h: hs });
+    }
+    function genTerm(g, k, uh, co) {          // член формулы Маклорена в общем виде: ±uᵏ/k!
+      const pw = k === 0 ? '1' : k === 1 ? uh : uh + '<sup>' + k + '</sup>';
+      const fr = d => k === 0 ? '1' : k === 1 && d === '1' ? uh : frac(pw, d);
+      const even = k % 2 === 0;
+      switch (g) {
+        case 'exp': return { neg: false, h: fr(k <= 1 ? '1' : k + '!') };
+        case 'sinh': return even ? null : { neg: false, h: fr(k <= 1 ? '1' : k + '!') };
+        case 'cosh': return even ? { neg: false, h: fr(k <= 1 ? '1' : k + '!') } : null;
+        case 'sin': return even ? null : { neg: ((k - 1) / 2) % 2 === 1, h: fr(k <= 1 ? '1' : k + '!') };
+        case 'cos': return even ? { neg: (k / 2) % 2 === 1, h: fr(k <= 1 ? '1' : k + '!') } : null;
+        case 'ln1': return k === 0 ? null : { neg: k % 2 === 0, h: fr(String(k)) };
+        case 'arctan': return even ? null : { neg: ((k - 1) / 2) % 2 === 1, h: fr(String(k)) };
+      }
+      const a = co(k); if (zc(a)) return null;
+      const sp = splitSign(a);
+      return { neg: sp.neg, h: k === 0 ? R(sp.body) : (isVal(sp.body, 1) ? '' : R(sp.body) + DOT) + pw };
     }
     function detailFn(b, up) {
       let f = b.f, arg = b.u, g = f, u = arg, preH = '', u0 = ZERO;
@@ -1579,7 +1608,16 @@
         pieces.push({ neg: sp.neg, h: body });
       }
       const lhs = preH ? (f === 'ln' ? 'ln' + par('1 + <i>u</i>') : '<i>e</i><sup><i>u</i></sup>') : R(W(b));
-      hs.push(lhs + ' = ' + signed(pieces) + OP('+') + '<i>o</i>' + par(R(S(POW(V, up)))));
+      // общий вид до uᵏ с o(uᵏ), затем подстановка без сокращений
+      const gl = [], sl = [];
+      const uPar = u.t === 'var' ? uH : par(uH);
+      for (let k = 0; k <= kmax; k++) { const t1 = genTerm(g, k, '<i>u</i>', co), t2 = genTerm(g, k, uPar, co); if (t1) gl.push(t1); if (t2) sl.push(t2); }
+      const gLhs = { exp: '<i>e</i><sup><i>u</i></sup>', ln1: 'ln' + par('1 + <i>u</i>') }[g] || (NAMES[f] + ' <i>u</i>');
+      hs.unshift('<span class="hint">общий вид (до <i>u</i>' + (kmax > 1 ? '<sup>' + kmax + '</sup>' : '') + ', остальное — в <i>o</i>):</span>', gLhs + ' = ' + signed(gl) + OP('+') + '<i>o</i>(<i>u</i>' + (kmax > 1 ? '<sup>' + kmax + '</sup>' : '') + ')',
+        '<span class="hint">подставляем <i>u</i> = ' + uH + ':</span>', lhs + ' = ' + signed(sl) + OP('+') + '<i>o</i>' + par(R(S(POW(V, up)))));
+      const calcL = lhs + ' = ' + signed(pieces) + OP('+') + '<i>o</i>' + par(R(S(POW(V, up))));
+      const subL = lhs + ' = ' + signed(sl) + OP('+') + '<i>o</i>' + par(R(S(POW(V, up))));
+      if (calcL !== subL && !(u.t === 'var' && pieces.length === sl.length && !kmax)) { hs.push('<span class="hint">считаем коэффициенты и степени:</span>'); hs.push(calcL); }
       const res = serUp(b, up);
       hs.push(R(W(b)) + ' = ' + cut(res, up));
       steps.push({ cap: 'Подставляем ' + (monoU ? '' : 'степени u ') + 'и приводим подобные', h: hs });
