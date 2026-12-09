@@ -35,24 +35,24 @@
     tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' },
     lim: { badge: 'lim', name: 'Пределы' }
   };
-  const FIELDS = { tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'a'] };
+  const FIELDS = { tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'] };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0' };
-  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…' };
-  const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '' };
+  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…', d: 'знаменатель' };
+  const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
   function renderChips() {
     chips.hidden = !FIELDS[mode];
     if (chips.hidden) return;
     chips.innerHTML = FIELDS[mode].map(k => {
       const v = k === active ? expr : fields[k];
-      const val = k === 'f' ? '' : (k === 'a' ? '' : '=') + (v ? renderExpr(v, false) : '…');
+      const val = k === 'f' ? (mode === 'lim' ? (v ? '' : '…') : '') : (k === 'a' || k === 'd' ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
       return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + CHIP[k] + val + '</button>';
     }).join('');
   }
   chips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { buzz(6); setField(c.dataset.f); } });
   function openMode(m) {
-    mode = m; fields[active] = expr; active = 'f'; expr = fields.f;
+    mode = m; fields[active] = expr; active = 'f'; expr = fields.f; histPos = -1;
     $('modeBtn').innerHTML = '‹ ' + MODES[m].badge;
     show(inputView); showExpr();
   }
@@ -70,13 +70,14 @@
     ],
     fn: [
       ['sin', 'cos', 'tg', 'ctg', 'ln'],
-      ['arcsin', 'arccos', 'arctg', 'arcctg', '√'],
-      ['sh', 'ch', 'th', 'eˣ', 'π'],
-      ['e', 'x', '∞', ')', '⌫'],
+      ['arcsin', 'arccos', 'arctg', 'arcctg', 'eˣ'],
+      ['√', '∛', '∜', '⁵√', 'π'],
+      ['sh', 'ch', 'th', 'e', '∞'],
+      ['x', '(', ')', '−', '⌫'],
       ['123', 'C', '=']
     ]
   };
-  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(',
+  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(', '∛': '∛(', '∜': '∜(', '⁵√': '⁵√(',
     'arcsin': 'arcsin(', 'arccos': 'arccos(', 'arctg': 'arctg(', 'arcctg': 'arcctg(', 'sh': 'sh(', 'ch': 'ch(', 'th': 'th(' };
   let page = 'main', expr = '', powKey = null, keyMode = '';
   const POW_LABEL = '<span class="pw-ico">□<sup>□</sup></span>';
@@ -152,7 +153,7 @@
       b.type = 'button'; b.className = 'key'; b.dataset.k = k;
       if ('÷×−+^'.includes(k) && k.length === 1) b.classList.add('op');
       if (page === 'fn' && k.length > 1 && !['123'].includes(k) && k !== 'eˣ') b.classList.add('fn');
-      if (k === 'eˣ' || k === '√') b.classList.add('fn');
+      if (k === 'eˣ' || k === '√' || k === '∛' || k === '∜' || k === '⁵√') b.classList.add('fn');
       if (k.length >= 5) b.classList.add('sm');
       if (k === 'ƒ' || k === '123' || k === '⌫') b.classList.add('sys');
       if (k === 'C') b.classList.add('danger');
@@ -181,7 +182,7 @@
         const o = matchOpen(expr, expr.length - 1);
         expr = o < 0 ? expr.slice(0, -1) : expr.slice(0, o) + expr.slice(o + 1, -1);
       }
-      else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|√)\($|.$/, '');
+      else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|⁵√|∛|∜|√)\($|.$/u, '');
       showExpr(); return;
     }
     if (k === '=') { go(); return; }
@@ -224,6 +225,23 @@
       if (e.key === '/') { press('÷'); return; }
       const m = { '*': '×', '-': '−' }; expr += m[e.key] || e.key; showExpr();
     }
+  });
+
+  /* ---------- история ввода (по режимам) ---------- */
+  let histPos = -1;
+  function loadHist() { try { return JSON.parse(localStorage.getItem('hist_' + mode) || '[]'); } catch (e) { return []; } }
+  function saveHist() {
+    fields[active] = expr;
+    const rec = {}; (FIELDS[mode] || ['f']).forEach(k => { rec[k] = fields[k]; });
+    let h = loadHist().filter(x => JSON.stringify(x) !== JSON.stringify(rec));
+    h.unshift(rec); h = h.slice(0, 12); histPos = -1;
+    try { localStorage.setItem('hist_' + mode, JSON.stringify(h)); } catch (e) {}
+  }
+  $('histBtn').addEventListener('click', e => {
+    e.stopPropagation(); const h = loadHist();
+    if (!h.length) { buzz([20, 30, 20]); return; }
+    buzz(8); histPos = (histPos + 1) % h.length;
+    Object.assign(fields, h[histPos]); active = 'f'; expr = fields.f; showExpr();
   });
 
   /* ---------- общее для результатов ---------- */
@@ -302,6 +320,7 @@
     try { f = parseField(fields.f, true); CAS.simplify(f); }
     catch (e) { if (active !== 'f') setField('f'); shake(e.message); return; }
     list.innerHTML = ''; list.scrollTop = 0;
+    if (mode !== 'lim') saveHist();
     if (mode === 'der') return goDer(f);
     if (mode === 'int') return goInt(f);
     if (mode === 'lim') return goLim(f);
@@ -379,11 +398,17 @@
       catch (e) { setField('a'); shake(e.message); return; }
       A = { kind: 'num', node }; aH = CAS.toHTML(CAS.simplify(node));
     }
+    let den = null;
+    if (fields.d) {
+      try { den = parseField(fields.d, true); f = CAS.parse('(' + toParse(fields.f) + ')/(' + toParse(fields.d) + ')'); }
+      catch (e) { setField('d'); shake(e.message); return; }
+    }
+    saveHist();
     let r;
     try { r = CAS.limit(f, A); } catch (e) { setField('f'); shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
     limRes = r;
     const sub = r.oneSide ? '<sup>+</sup>' : '';
-    fx.innerHTML = 'lim<sub><i>x</i>→' + aH + sub + '</sub> ' + shownExpr(fields.f);
+    fx.innerHTML = 'lim<sub><i>x</i>→' + aH + sub + '</sub> ' + (den ? frac(shownExpr(fields.f), shownExpr(fields.d)) : shownExpr(fields.f));
     show(resultView); buzz([12, 30, 12]);
     card('lim =', r.ans, { k: 'lim', tap: true, color: COLORS[3] });
     if (r.side) card('односторонние', r.side, { delay: 0.08, color: COLORS[4] });
@@ -391,7 +416,8 @@
     if (r.sub) card('замена', r.sub, { delay: 0.16, color: '#8e8e93', cls: 'check' });
   }
   function stepBoxes(list) {
-    return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div><div class="fx-line">' + s.h + '</div></div>').join('');
+    return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div><div class="fx-line">' + s.h + '</div>' +
+      (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
   /* ---------- экран решения ---------- */
@@ -450,7 +476,7 @@
   const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }

@@ -28,7 +28,7 @@
   /* ---------- разбор ---------- */
   const FUNCS = {
     sin: 'sin', cos: 'cos', tan: 'tan', tg: 'tan', cot: 'cot', ctg: 'cot', ln: 'ln', log: 'ln', exp: 'exp',
-    sqrt: 'sqrt', arcsin: 'arcsin', asin: 'arcsin', arccos: 'arccos', acos: 'arccos', arctan: 'arctan',
+    sqrt: 'sqrt', cbrt: 'cbrt', rtfour: 'rtfour', rtfive: 'rtfive', arcsin: 'arcsin', asin: 'arcsin', arccos: 'arccos', acos: 'arccos', arctan: 'arctan',
     atan: 'arctan', arctg: 'arctan', arccot: 'arccot', arcctg: 'arccot', sinh: 'sinh', sh: 'sinh',
     cosh: 'cosh', ch: 'cosh', tanh: 'tanh', th: 'tanh'
   };
@@ -38,7 +38,7 @@
     const s = String(src).toLowerCase()
       .replace(/\s+/g, '')
       .replace(/[−–—]/g, '-').replace(/[×·*]/g, '*').replace(/[÷:]/g, '/')
-      .replace(/π/g, 'pi').replace(/√/g, 'sqrt').replace(/,/g, '.')
+      .replace(/π/g, 'pi').replace(/⁵√/g, 'rtfive').replace(/∜/g, 'rtfour').replace(/∛/g, 'cbrt').replace(/√/g, 'sqrt').replace(/,/g, '.')
       .replace(/х/g, 'x'); // кириллическая «х»
     const toks = []; let i = 0;
     while (i < s.length) {
@@ -117,7 +117,8 @@
       if (isOp('^') && toks[i + 1] && toks[i + 1].k === 'num') { next(); pw = next().v; }
       let arg;
       if (isOp('(')) { next(); arg = expr(); close(); } else arg = unary();
-      let node = name === 'sqrt' ? POW(arg, HALF) : FN(name, arg);
+      const RT = { sqrt: HALF, cbrt: N(1, 3), rtfour: N(1, 4), rtfive: N(1, 5) };
+      let node = RT[name] ? POW(arg, RT[name]) : FN(name, arg);
       if (pw) node = POW(node, pw);
       return node;
     }
@@ -1347,6 +1348,26 @@
     return out;
   }
 
+
+  const FORMULA = {
+    exp: 'e<sup><i>u</i></sup> = 1 + <i>u</i> + ' + frac('<i>u</i><sup>2</sup>', '2') + ' + ' + frac('<i>u</i><sup>3</sup>', '6') + ' + …',
+    sin: 'sin <i>u</i> = <i>u</i> − ' + frac('<i>u</i><sup>3</sup>', '6') + ' + ' + frac('<i>u</i><sup>5</sup>', '120') + ' − …',
+    cos: 'cos <i>u</i> = 1 − ' + frac('<i>u</i><sup>2</sup>', '2') + ' + ' + frac('<i>u</i><sup>4</sup>', '24') + ' − …',
+    ln: 'ln(1 + <i>u</i>) = <i>u</i> − ' + frac('<i>u</i><sup>2</sup>', '2') + ' + ' + frac('<i>u</i><sup>3</sup>', '3') + ' − …',
+    tan: 'tg <i>u</i> = <i>u</i> + ' + frac('<i>u</i><sup>3</sup>', '3') + ' + ' + frac('2<i>u</i><sup>5</sup>', '15') + ' + …',
+    arctan: 'arctg <i>u</i> = <i>u</i> − ' + frac('<i>u</i><sup>3</sup>', '3') + ' + ' + frac('<i>u</i><sup>5</sup>', '5') + ' − …',
+    arcsin: 'arcsin <i>u</i> = <i>u</i> + ' + frac('<i>u</i><sup>3</sup>', '6') + ' + ' + frac('3<i>u</i><sup>5</sup>', '40') + ' + …',
+    sinh: 'sh <i>u</i> = <i>u</i> + ' + frac('<i>u</i><sup>3</sup>', '6') + ' + …',
+    cosh: 'ch <i>u</i> = 1 + ' + frac('<i>u</i><sup>2</sup>', '2') + ' + …',
+    tanh: 'th <i>u</i> = <i>u</i> − ' + frac('<i>u</i><sup>3</sup>', '3') + ' + …',
+    pow: '(1 + <i>u</i>)<sup>α</sup> = 1 + α<i>u</i> + ' + frac('α(α − 1)', '2') + '<i>u</i><sup>2</sup> + …'
+  };
+  const isLinX = n => { try { const d = Dv(n); return !hasX(d); } catch (e) { return false; } };
+  function addTerms(n) { return n.t === 'add' ? n.a : [n]; }
+  function cancelled(n, sv) {         // сократились ли младшие степени при сложении
+    if (n.t !== 'add' || !sv.terms.length) return false;
+    try { return n.a.some(t => { const st = serLead(S(t)); return rc(lead(st), sv.terms[0].e) < 0; }); } catch (e) { return false; }
+  }
   function toExp(n) {                 // u^v с x в показателе → e^(v·ln u), чтобы экспоненты склеились
     switch (n.t) {
       case 'add': return ADD(n.a.map(toExp));
@@ -1382,8 +1403,8 @@
     // ---- решение ----
     const W = n => S(subs(n, V === X ? X : T_));      // показать в нужной переменной
     const steps = [];
-    if (sub) steps.push({ cap: 'Замена', h: sub });
-    if (sub) steps.push({ cap: 'После замены', h: R(W(g)) });
+    if (sub) steps.push({ cap: a.kind === 'inf' ? 'При x → ∞ Тейлор не применить: вводим малую переменную' : 'Сдвигаем точку в ноль: разложения Тейлора пишутся около нуля', h: sub });
+    if (sub) steps.push({ cap: 'Подставляем x = ' + (a.kind === 'inf' ? (a.sign > 0 ? '1/t' : '−1/t') : 'a + t'), h: R(W(g)) });
     // числитель / знаменатель
     let num = g, den = null;
     if (g.t === 'mul') {
@@ -1396,6 +1417,11 @@
       if (den) { sD = serLead(den); sN = ser(num, nadd(lead(sD), nadd(e, ONE))); if (!sN.terms.length) sN = serLead(num); }
     } catch (er) { sN = sD = null; }
     const upN = den && sN && sN.terms.length ? sN.terms[0].e : e;
+    if (den && sD && sD.terms.length) {
+      const dl = srLeadNode(sD, V), need = sN && sN.terms.length ? sN.terms[0].e : null;
+      steps.push({ cap: 'До какого порядка раскладывать', h: 'знаменатель ~ ' + R(dl) + ' ⇒ числитель раскладываем до ' + R(S(POW(V, lead(sD)))) + ' включительно',
+        note: 'всё более мелкое после деления даст 0' });
+    }
     // разложения блоков (те, что реально использовались при подсчёте)
     REC = new Map();
     try { serLead(gE); if (den) { serLead(S(toExp(den))); } } catch (er) {}
@@ -1411,6 +1437,7 @@
       const shown = SR(sb.terms.filter(t => lim0 === null || rc(t.e, lim0) < 0).slice(0, 5), null);
       if (shown.terms.length < 2) return;
       const upto = shown.terms[shown.terms.length - 1].e;
+      let uNode = null;
       try {
         if (b.t === 'pow' && !hasX(b.e) && isNum(S(b.e)) && !isInt(S(b.e))) {     // выносим c·tᵛ из-под корня
           const sbase = serLead(b.b), c0 = sbase.terms[0].c, v0 = sbase.terms[0].e;
@@ -1419,24 +1446,43 @@
             let Wn = S(MUL([b.b, POW(MUL([c0, POW(X, v0)]), MONE)]));
             try { Wn = expandAll(Wn); } catch (er) {}
             const fac = S(MUL([POW(c0, al), POW(X, nmul(al, v0))]));
-            steps.push({ cap: 'Выносим главное из-под степени', h: R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(R(W(Wn))) + '<sup>' + R(al) + '</sup>' });
+            steps.push({ cap: 'Выносим главное, чтобы внутри стало «1 + малое»', h: R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(R(W(Wn))) + '<sup>' + R(al) + '</sup>' });
+            uNode = S(ADD([Wn, MONE]));
           }
         }
       } catch (er) {}
-      steps.push({ cap: 'Разложение', h: R(W(b)) + ' = ' + srHTML(shown, V, upto) });
+      let cap = 'Разложение', note = '';
+      if (b.t === 'pow') {
+        const al = S(b.e);
+        if (uNode === null) { try { uNode = expandAll(S(ADD([b.b, MONE]))); } catch (er) { uNode = S(ADD([b.b, MONE])); } }
+        if (isNum(al)) cap = 'По формуле ' + FORMULA.pow + ',&nbsp; α = ' + R(al) + ',&nbsp; <i>u</i> = ' + R(W(uNode));
+      } else if (b.t === 'fn' && FORMULA[b.f]) {
+        let u = b.u;
+        if (b.f === 'ln') { try { u = expandAll(S(ADD([b.u, MONE]))); } catch (er) { u = S(ADD([b.u, MONE])); } }
+        cap = 'По формуле ' + FORMULA[b.f] + (u.t === 'var' ? '' : ',&nbsp; <i>u</i> = ' + R(W(u)));
+        if (blocks(b.u, []).length) {
+          const ri = rec.get(key(b.u));
+          note = ri ? 'внутреннюю функцию тоже раскладываем: ' + R(W(b.u)) + ' = ' + srHTML(SR(ri.s.terms.filter(t => rc(t.e, upto) <= 0).slice(0, 4), null), V, upto) +
+            ' — с той же точностью, иначе потеряются члены' : '';
+        }
+      }
+      steps.push({ cap, h: R(W(b)) + ' = ' + srHTML(shown, V, upto), note });
     });
     if (den && sN && sD) {
-      steps.push({ cap: 'Числитель', h: srHTML(sN, V, sN.terms[0].e) });
+      const cN = cancelled(num, sN);
+      steps.push({ cap: 'Числитель: подставляем разложения, приводим подобные', h: srHTML(sN, V, sN.terms[0].e),
+        note: cN ? 'младшие степени сократились — поэтому и нужен был Тейлор, а не просто эквивалентности' : '' });
       steps.push({ cap: 'Знаменатель', h: srHTML(sD, V, sD.terms[0].e) });
-      steps.push({ cap: 'Делим главные члены', h: frac(R(srLeadNode(sN, V)), R(srLeadNode(sD, V))) + ' = ' + R(srLeadNode(s, V)) });
+      steps.push({ cap: 'Делим главные члены (o(…) при делении → 0)', h: frac(R(srLeadNode(sN, V)), R(srLeadNode(sD, V))) + ' = ' + R(srLeadNode(s, V)) });
     } else {
-      steps.push({ cap: 'Всё выражение', h: srHTML(s, V, e) });
+      const cG = cancelled(g, s);
+      steps.push({ cap: 'Подставляем разложения в выражение', h: srHTML(s, V, e), note: cG ? 'большие слагаемые сократились, остался главный член' : '' });
     }
     const vH = V === X ? '<i>x</i>' : '<i>t</i>';
     let fin;
-    if (kind === 'zero') fin = 'главный член ' + R(srLeadNode(s, V)) + ' → 0';
-    else if (kind === 'num') fin = 'главный член — число';
-    else fin = 'главный член ' + R(srLeadNode(s, V)) + ' → ' + ansH + (side ? ' (' + side + ')' : '');
+    if (kind === 'zero') fin = 'Главный член ' + R(srLeadNode(s, V)) + ' → 0 (положительная степень)';
+    else if (kind === 'num') fin = 'Главный член — число, это и есть предел';
+    else fin = 'Главный член ' + R(srLeadNode(s, V)) + ': отрицательная степень → ∞, знак по коэффициенту' + (side ? '; ' + side : '');
     steps.push({ cap: fin, h: 'lim = ' + ansH, ans: true });
     return { ans: ansH, ansNode: kind === 'num' ? ans : null, kind, side, oneSide: oneSide && a.kind !== 'inf', leadH: R(srLeadNode(s, V)), sub, steps, varH: vH };
   }
