@@ -1941,6 +1941,7 @@
         let ex = S(subs(d, ZERO)); if (evalNode(ex, 0) < 0) ex = S(MUL([MONE, ex]));
         M = Math.abs(evalNode(ex, 0)); MH = R(ex);
         why = 'наибольшее при ξ = 0 (функция ' + (dec ? 'убывает' : 'возрастает') + ' на отрезке)';
+        if (dec && /\^/.test('') === false && key(d).includes('<') && xv > 0) why = 'ξ &gt; 0 ⇒ 1 + ξ &gt; 1 ⇒ знаменатель больше, чем при ξ = 0 ⇒ |' + I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)| &lt; |' + I('f') + '<sup>(' + (n + 1) + ')</sup>(0)| = ' + MH;
       } else {
         const trig = /sin|cos/.test(key(d)) && !/exp|ln/.test(key(d)) && M <= 1 + 1e-12;
         if (trig && Math.abs(M - 1) < 1e-9) { M = 1; MH = '1'; why = '|sin|, |cos| ≤ 1'; }
@@ -1960,12 +1961,27 @@
     const polyH = signed(cs.map((c, k) => ({ c, k })).filter(o => !zc(o.c)).map(o => { const sp = splitSign(S(MUL([o.c, POW(X, N(o.k))]))); return { neg: sp.neg, h: R(sp.body) }; }));
     steps.push({ cap: 'Раскладываем по формуле Маклорена', h: fH + ' = ' + polyH + OP('+') + I('R') + '<sub>' + n + '</sub>' });
     // 3. остаток
-    const remLines = [
+    const PR = ['', '′', '″', '‴'];
+    const fk = k => I('f') + (k <= 3 ? PR[k] : '<sup>(' + k + ')</sup>');
+    const derL = ['<span class="hint">находим производные (каждую — из предыдущей):</span>'];
+    for (let k = 1; k <= n + 1; k++) {
+      let mid = '';
+      try {
+        const [c, rest] = splitCoef(ders[k - 1]);
+        if (isNum(c) && rest.t === 'pow' && isNum(rest.e) && isVal(S(diff(rest.b)), 1)) {
+          const e1 = nsub(rest.e, ONE);
+          mid = ' = ' + (isVal(c, 1) ? '' : wv(c) + DOT) + wv(rest.e) + DOT + R(POW(rest.b, e1));
+        }
+      } catch (er) {}
+      derL.push(fk(k) + '(' + I('x') + ') = (' + R(ders[k - 1]) + ')′' + mid + ' = ' + R(ders[k]));
+    }
+    derL.push('<span class="hint">степень: (' + I('u') + '<sup>' + I('a') + '</sup>)′ = ' + I('a') + DOT + I('u') + '<sup>' + I('a') + '−1</sup> — показатель выносим множителем и уменьшаем на 1</span>');
+    const remLines = derL.concat([
       I('R') + '<sub>' + n + '</sub> = ' + frac(I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)', (n + 1) + '!') + DOT + I('x') + '<sup>' + (n + 1) + '</sup>,&nbsp; ξ ∈ ' + (xv > 0 ? '(0; ' + xH + ')' : '(' + xH + '; 0)'),
       I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ) = ' + R(S(subs(info.d, { t: 'const', name: 'xi' }))),
       '|' + I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)| ≤ ' + info.MH,
       '|' + I('R') + '<sub>' + n + '</sub>| ≤ ' + frac(info.MH + DOT + (xv < 0 ? '|' + xH + '|' : xH) + '<sup>' + (n + 1) + '</sup>', (n + 1) + '!') + ' ≈ ' + fmtN(info.bound) + ' &lt; ' + fmtN(Dr) + ' ✓'
-    ];
+    ]);
     steps.push({ cap: 'Оцениваем остаток (поэтому берём n = ' + n + ')', h: remLines,
       note: info.why + (mv !== 1 ? '. Ответ потом умножаем на ' + R(mult) + ', поэтому нужно |R| &lt; Δ/' + R(mult) : '') + (fails.length ? '<br>' + fails.join('<br>') : '') });
     // 4. вычисление
