@@ -2440,17 +2440,37 @@
     const fm = S(subs(f, MUL([MONE, X])));
     const symD = D.P.every(p => D.P.some(q => Math.abs(q.v + p.v) < 1e-9 * Math.max(1, Math.abs(p.v)))) && [0.37, 1.3, 2.71, 5.2, 0.83].every(x => inD(D, x) === inD(D, -x));
     let parity = 'none';
-    const pLines = [];
-    if (!symD) pLines.push(I('D') + '(' + Y + ') не симметрична относительно 0 ⇒ функция общего вида');
-    else {
+    const pLines = [], fx = Y + '(' + Xh + ')', fmx = Y + '(−' + Xh + ')';
+    pLines.push('чётная: ' + fmx + ' = ' + fx + ';  нечётная: ' + fmx + ' = −' + fx);
+    pLines.push('сначала проверяем, что ' + I('D') + '(' + Y + ') симметрична: вместе с ' + Xh + ' содержит и −' + Xh);
+    const fv1 = p => { const q = valAt(f, p); return q.node ? R(q.node) : fmtN(q.v, 3); };
+    if (!symD) {
+      let w = null;
+      for (const p of D.P) { const m = -p.v; if (inD(D, m) && !inD(D, p.v)) { w = { a: p.node ? S(MUL([MONE, p.node])) : null, av: m, b: p }; break; } }
+      if (!w) { const t = [1, 2, 3, 5, 10, 20, 0.5].map(v => [v, -v]).flat().find(v => inD(D, v) && !inD(D, -v)); if (t !== undefined) w = { a: recog(t), av: t, b: mkPt(recog(-t), -t) }; }
+      if (w) pLines.push(Xh + ' = ' + (w.a ? R(w.a) : fmtN(w.av, 3)) + ' ∈ ' + I('D') + ', а ' + Xh + ' = ' + ptHn(w.b) + ' ∉ ' + I('D'));
+      pLines.push('⇒ ' + I('D') + '(' + Y + ') не симметрична ⇒ функция ни чётная, ни нечётная (общего вида)');
+    } else {
       const tx = [0.37, 1.3, 2.71, 0.83, 1.9].filter(x => inD(D, x)), fv = tx.map(x => evalNode(f, x)), gv = tx.map(x => evalNode(f, -x));
       const close = (a, b) => Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(a));
       if (tx.length && tx.every((x, i) => close(gv[i], fv[i]))) parity = 'even';
       else if (tx.length && tx.every((x, i) => close(gv[i], -fv[i]))) parity = 'odd';
-      pLines.push(Y + '(−' + Xh + ') = ' + R(fm));
-      pLines.push(parity === 'even' ? Y + '(−' + Xh + ') = ' + Y + '(' + Xh + ') ⇒ чётная (график симметричен относительно O' + Y + ')' :
-        parity === 'odd' ? Y + '(−' + Xh + ') = −' + Y + '(' + Xh + ') ⇒ нечётная (симметрия относительно начала координат)' :
-          Y + '(−' + Xh + ') ≠ ±' + Y + '(' + Xh + ') ⇒ функция общего вида');
+      pLines.push(I('D') + '(' + Y + ') ' + (allR ? '= ℝ — ' : '') + 'симметрична ✓');
+      pLines.push('подставляем −' + Xh + ' вместо ' + Xh + ':');
+      const raw = R(f).replace(/(\d)?<i>x<\/i>/g, (m, d) => (d ? d + DOT : '') + par('−' + Xh));
+      pLines.push(fmx + ' = ' + raw);
+      if (R(fm) !== raw) pLines.push('= ' + R(fm));
+      if (parity === 'even') pLines.push('= ' + fx + ' ⇒ функция чётная, график симметричен относительно оси O' + Y);
+      else if (parity === 'odd') pLines.push('= −(' + R(f) + ') = −' + fx + ' ⇒ функция нечётная, график симметричен относительно начала координат');
+      else {
+        pLines.push('это не ' + fx + ' и не −' + fx);
+        const t = [1, 2, 3, 0.5].find(v => inD(D, v) && inD(D, -v));
+        if (t !== undefined) {
+          const p1 = mkPt(recog(t)), p2 = mkPt(recog(-t));
+          pLines.push('например: ' + Y + '(' + ptHn(p1) + ') = ' + fv1(p1) + ',  ' + Y + '(' + ptHn(p2) + ') = ' + fv1(p2));
+        }
+        pLines.push('⇒ функция общего вида (ни чётная, ни нечётная)');
+      }
     }
     steps.push({ cap: '2. Чётность', h: pLines, note: /sin|cos|tan|cot/.test(key(f)) ? null : 'функция не периодическая' });
     // 3. нули и знаки
