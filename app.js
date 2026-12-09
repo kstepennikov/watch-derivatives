@@ -135,7 +135,14 @@
     });
     return out;
   }
-  const toParse = s => s.replace(/\{/g, '^(').replace(/\}/g, ')').replace(/«/g, '((').replace(/¦/g, ')/(').replace(/»/g, '))');
+  function closeAll(s) {                                  // незакрытые показатели, дроби и скобки закрываем сами
+    const st = stack(s);
+    for (let i = st.length - 1; i >= 0; i--) s += st[i] === '{' ? '}' : st[i] === '¦' ? '»' : '¦1»';
+    let d = 0; for (const c of s) { if (c === '(') d++; else if (c === ')') d--; }
+    while (d-- > 0) s += ')';
+    return s;
+  }
+  const toParse = s0 => closeAll(s0).replace(/\{/g, '^(').replace(/\}/g, ')').replace(/«/g, '((').replace(/¦/g, ')/(').replace(/»/g, '))');
   function updatePowKey() {
     const t = top();
     if (t !== keyMode) renderKeys();
