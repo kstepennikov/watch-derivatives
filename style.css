@@ -250,3 +250,7 @@ svg.gr .pe { fill: #30d158; } svg.gr .pi { fill: #0a84ff; } svg.gr .pz { fill: #
 #steps .invs .fx-line { font-size: 13px; line-height: 1.45; }
 #steps .invs .step { --d: 0s; }
 .card.pts .val { font-size: 14px !important; line-height: 1.45; }
+.invs .fx-line .frac { white-space: nowrap; }
+.invs .fx-line .hint { font-size: 10.5px; }
+.invs .fx-line b { font-weight: 600; color: #ff9f0a; }
+.invs .frac .fn, .invs .frac .fd { white-space: nowrap; }

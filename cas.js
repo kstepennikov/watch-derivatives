@@ -2007,8 +2007,18 @@
     });
     return out;
   }
-  const ptH = p => p.node ? R(p.node) : '≈ ' + fmtN(p.v, 3);
-  const ptHn = p => p.node ? R(p.node) : fmtN(p.v, 3);
+  const ptH = p => p.node && simpleNode(p.node) ? R(p.node) : '≈ ' + fmtN(p.v, 3);
+  const isRootPow = n => n.t === 'pow' && isNum(n.e) && n.e.q > 1n;
+  function hasRoot(n) { return isRootPow(n) || ((n.t === 'add' || n.t === 'mul') && n.a.some(hasRoot)) || (n.t === 'pow' && (hasRoot(n.b) || hasRoot(n.e))) || (n.t === 'fn' && hasRoot(n.u)); }
+  function nestedRoot(n) {
+    if (isRootPow(n) && hasRoot(n.b)) return true;
+    if (n.t === 'add' || n.t === 'mul') return n.a.some(nestedRoot);
+    if (n.t === 'pow') return nestedRoot(n.b) || nestedRoot(n.e);
+    if (n.t === 'fn') return nestedRoot(n.u);
+    return false;
+  }
+  const simpleNode = n => size(n) <= 10 && !nestedRoot(n);
+  const ptHn = p => p.node && simpleNode(p.node) ? R(p.node) : fmtN(p.v, 2);
   const isRat = p => p.node && isNum(p.node);
   // ----- корни многочлена -----
   function quadRoots(a, b, c) {             // a, b, c — дроби
@@ -2335,7 +2345,7 @@
     });
     return { coef, h: parts.join('') };
   }
-  function factorPoly(f) {                     // многочлен → [число, (x − a), …, остаток]
+  function factorPoly(f, noRoots) {            // многочлен → [число, (x − a), …, остаток]
     const c = polyCoeffs(f);
     if (!c || deg(c) < 1) return [f];
     let L = 1n, G = 0n; c.forEach(v => { L = L * v.q / (gcd(L, v.q) || 1n); });
@@ -2345,7 +2355,7 @@
     if (rc(c[deg(c)], ZERO) < 0 && nNeg > nPos) cont = nneg(cont);
     let q = c.map(v => ndiv(v, cont));
     const out = [cont];
-    if (deg(q) >= 2) {
+    if (deg(q) >= 2 && !noRoots) {
       for (const r of rationalRoots(q)) {
         while (deg(q) >= 1 && isVal(polyEval(q, r), 0)) {
           const lin = [nneg(N(r.p)), N(r.q)];                       // r.q·x − r.p
@@ -2359,7 +2369,7 @@
   function niceFrac(n, noFactor) {
     let tg; try { tg = together(n); } catch (e) { return { h: R(n), node: n }; }
     let nf = tg.nf.slice(), df = tg.df.slice();
-    if (!noFactor) { nf = nf.flatMap(factorPoly); df = df.flatMap(factorPoly); }
+    nf = nf.flatMap(q => factorPoly(q, noFactor)); df = df.flatMap(q => factorPoly(q, noFactor));
     for (let i = nf.length - 1; i >= 0; i--) { const j = df.findIndex(g => !isNum(S(g)) && key(S(g)) === key(S(nf[i]))); if (j >= 0) { nf.splice(i, 1); df.splice(j, 1); } }
     let a = factorsH(nf), b = factorsH(df);
     const C = ndiv(a.coef, b.coef), neg = rc(C, ZERO) < 0, Cp = neg ? -C.p : C.p;
@@ -2413,7 +2423,7 @@
     const v = pn ? R(pn) : fmtN(p.v, 3);
     const wrap = !pn || !(isNum(pn) && pn.p >= 0n && pn.q === 1n) || pn.t === 'const';
     const vv = wrap && !(pn && (pn.t === 'const' || (isNum(pn) && pn.p >= 0n && pn.q === 1n))) ? par(v) : v;
-    return R(f).replace(/(\d)?<i>x<\/i>/g, (m, d) => (d ? d + DOT : '') + vv);
+    return R(f).replace(/(\d)?((?:<[^>]+>)*)<i>x<\/i>/g, (m, d, t) => (d ? d + DOT : '') + t + vv);
   }
   function niceTest(a, b) {                    // «удобное» число внутри (a; b)
     if (!isFinite(a) && !isFinite(b)) return 1;
@@ -2424,6 +2434,145 @@
     for (const d of [2, 4, 10, 100]) { const k = Math.floor(a * d) + 1; if (k / d < b) return k / d; }
     return (a + b) / 2;
   }
+  /* ---- подробное решение уравнений ---- */
+  const subI = (b, i) => b + '<sub>' + i + '</sub>';
+  function quadLines(a, b, c, v, out) {        // a·v² + b·v + c = 0 → строки, корни [{node, v}]
+    if (isVal(b, 0)) {                            // неполное: a·v² + c = 0
+      const r = ndiv(nneg(c), a);
+      out.push(v + '<sup>2</sup> = ' + R(r));
+      if (rc(r, ZERO) < 0) { out.push('квадрат не может быть отрицательным ⇒ корней нет'); return []; }
+      if (rc(r, ZERO) === 0) { out.push(v + ' = 0'); return [mkPt(ZERO)]; }
+      const q = S(POW(r, HALF)); out.push(v + ' = ±' + R(q) + (isNum(q) ? '' : ' ≈ ±' + fmtN(evalNode(q, 0), 3)));
+      return [mkPt(S(MUL([MONE, q]))), mkPt(q)];
+    }
+    const Dn = nsub(nmul(b, b), nmul(N(4), nmul(a, c)));
+    out.push(I('D') + ' = ' + I('b') + '<sup>2</sup> − 4' + I('ac') + ' = ' + wv(b) + '<sup>2</sup> − 4' + DOT + wv(a) + DOT + wv(c) + ' = ' + R(Dn));
+    if (rc(Dn, ZERO) < 0) { out.push(I('D') + ' &lt; 0 ⇒ действительных корней нет'); return []; }
+    const r0 = ndiv(nneg(b), nmul(N(2), a));
+    if (rc(Dn, ZERO) === 0) { out.push(I('D') + ' = 0 ⇒ ' + v + ' = ' + frac('−' + I('b'), '2' + I('a')) + ' = ' + R(r0)); return [mkPt(r0)]; }
+    const sqD = S(POW(Dn, HALF)), den = nmul(N(2), a);
+    const rs = quadRoots(a, b, c);
+    const nb = isVal(b, 0) ? '' : R(nneg(b)) + ' ', one = rc(den, ZERO) > 0 && isVal(den, 1);
+    out.push(subI(v, '1,2') + ' = ' + frac('−' + I('b') + ' ± √' + I('D'), '2' + I('a')) + ' = ' + (one ? nb + '± ' + R(sqD) : frac(nb + '± ' + R(sqD), R(den))));
+    rs.forEach((r, i) => {
+      const h = one ? nb + (i ? '+ ' : '− ') + R(sqD) : frac(nb + (i ? '+ ' : '− ') + R(sqD), R(den));
+      r.hp = simpleNode(r.node) && size(r.node) <= 8 ? R(r.node) : h;
+      out.push(subI(v, i + 1) + ' = ' + h + (R(r.node) !== h && simpleNode(r.node) && size(r.node) <= 8 ? ' = ' + R(r.node) : '') + ' ≈ ' + fmtN(r.v, 3));
+    });
+    return rs;
+  }
+  function polyLines(c, out) {                 // P(x) = 0 подробно → корни
+    c = c.slice(); while (c.length > 1 && isVal(c[c.length - 1], 0)) c.pop();
+    const d = deg(c), P = polyNode(c), Xh = I('x');
+    if (d < 1) { out.push(isVal(c[0], 0) ? 'верно при всех ' + Xh : R(P) + ' ≠ 0 — решений нет'); return []; }
+    if (d === 1) { const r = ndiv(nneg(c[0]), c[1]); out.push(P.t === 'var' ? Xh + ' = 0' : R(P) + ' = 0 ⇒ ' + Xh + ' = ' + R(r)); return [mkPt(r)]; }
+    const fac = factorPoly(P), lin = fac.filter(g => { const q = polyCoeffs(g); return q && deg(q) === 1; }), rest = fac.filter(g => { const q = polyCoeffs(g); return q && deg(q) >= 2; });
+    if (lin.length) {
+      const fh = factorsH(fac.filter(g => !isNum(S(g))), !isVal(fac[0], 1));
+      out.push(R(P) + ' = ' + (isVal(fac[0], 1) ? '' : isVal(fac[0], -1) ? '−' : R(fac[0])) + fh.h + ' = 0');
+      if (fac.filter(g => !isNum(S(g))).length > 1) out.push('произведение = 0, когда хотя бы один множитель = 0:');
+      const roots = [];
+      lin.forEach(g => { const q = polyCoeffs(g), r = ndiv(nneg(q[0]), q[1]); if (!roots.some(t => rc(t.node, r) === 0)) { out.push(g.t === 'var' ? Xh + ' = 0' : R(g) + ' = 0 ⇒ ' + Xh + ' = ' + R(r)); roots.push(mkPt(r)); } });
+      rest.forEach(g => { out.push(R(g) + ' = 0:'); roots.push(...polyLines(polyCoeffs(g), out)); });
+      return uniqPts(roots);
+    }
+    if (d === 2) { out.push(R(P) + ' = 0'); return quadLines(c[2], c[1], c[0], Xh, out); }
+    if (d === 4 && isVal(c[1], 0) && isVal(c[3], 0)) {
+      const t = I('t');
+      out.push(R(P) + ' = 0 — биквадратное, замена ' + t + ' = ' + Xh + '<sup>2</sup> ≥ 0:');
+      out.push(R(S(polyNode([c[0], c[2], c[4]]))).replace(/<i>x<\/i>/g, t) + ' = 0');
+      const ts = quadLines(c[4], c[2], c[0], t, out), roots = [];
+      ts.forEach((tp, i) => {
+        const th = (tp.hp || R(tp.node)) + (isNum(tp.node) ? '' : ' ≈ ' + fmtN(tp.v, 3));
+        if (tp.v < -1e-15) out.push(t + ' = ' + th + ' &lt; 0 — не подходит');
+        else if (Math.abs(tp.v) < 1e-15) { out.push(Xh + '<sup>2</sup> = 0 ⇒ ' + Xh + ' = 0'); roots.push(mkPt(ZERO)); }
+        else {
+          const r = S(POW(tp.node, HALF));
+          const th2 = tp.hp || R(tp.node);
+          out.push(Xh + '<sup>2</sup> = ' + th2 + ' ⇒ ' + Xh + ' = ±' + (simpleNode(r) ? R(r) + (isNum(r) ? '' : ' ≈ ±' + fmtN(evalNode(r, 0), 3)) : '<span class="rad"><span class="rs">√</span><span class="rb">' + th2 + '</span></span> ≈ ±' + fmtN(Math.sqrt(tp.v), 3)));
+          roots.push(mkPt(S(MUL([MONE, r]))), mkPt(r));
+        }
+      });
+      return uniqPts(roots);
+    }
+    const rr = polyRoots(c);
+    out.push(R(P) + ' = 0 — точно не решается, ищем корни численно: ' + (rr.length ? rr.map(p => Xh + ' ≈ ' + fmtN(p.v, 3)).join(', ') : 'корней нет'));
+    return rr;
+  }
+  function factorLines(g, out, depth) {        // один множитель = 0
+    depth = depth || 0; g = S(g);
+    const Xh = I('x');
+    if (!hasX(g) || depth > 4) return [];
+    const c = polyCoeffs(g); if (c) return polyLines(c, out);
+    if (g.t === 'pow' && isNum(g.e) && rc(g.e, ZERO) > 0) { out.push(R(g) + ' = 0 ⇔ ' + R(g.b) + ' = 0'); return factorLines(g.b, out, depth + 1); }
+    if (g.t === 'pow' && isNum(g.e)) { out.push(R(g) + ' ≠ 0 (это дробь с единицей в числителе)'); return []; }
+    if (g.t === 'fn' && g.f === 'exp') { out.push(R(g) + ' &gt; 0 — в ноль не обращается'); return []; }
+    if (g.t === 'fn' && g.f === 'ln') { const u1 = S(ADD([g.u, MONE])); out.push(R(g) + ' = 0 ⇒ ' + R(g.u) + ' = 1'); return factorLines(u1, out, depth + 1); }
+    if (g.t === 'mul') { const r = []; g.a.forEach(h => r.push(...factorLines(h, out, depth + 1))); return uniqPts(r); }
+    const z = zerosOf(g), at = atoms(g, []);
+    if (!z.num && at.length === 1 && at[0].t === 'fn' && at[0].f === 'ln' && at[0].u.t === 'var') {
+      const w = S(replaceKey(g, key(at[0]), ZC)), pc = polyCoeffs(S(replaceKey(w, 'Z', X)));
+      if (pc && deg(pc) === 1) { const r = ndiv(nneg(pc[0]), pc[1]); out.push(R(g) + ' = 0 ⇒ ln ' + Xh + ' = ' + R(r) + ' ⇒ ' + Xh + ' = ' + R(S(FN('exp', r)))); return z.pts; }
+    }
+    out.push(R(g) + ' = 0 ⇒ ' + (z.pts.length ? z.pts.map(p => Xh + (p.node ? ' = ' + R(p.node) : ' ≈ ' + fmtN(p.v, 3))).join(', ') : 'решений нет') + (z.num ? ' (численно)' : ''));
+    return z.pts;
+  }
+  function zeroLines(g, name, D) {             // g = 0 подробно (дробь → числитель)
+    const out = [];
+    let tg = null; try { tg = together(S(g)); } catch (e) { tg = null; }
+    const all = tg ? tg.nf.filter(h => hasX(S(h))) : [S(g)], hasDen = tg && tg.df.some(h => hasX(S(h)));
+    const nfs = []; all.forEach(h => { if (!nfs.some(q => key(S(q)) === key(S(h)))) nfs.push(h); });
+    if (hasDen) out.push(name + ' = 0 ⇔ числитель = 0 (знаменатель ≠ 0):');
+    if (nfs.length > 1) { out.push(factorsH(all).h + ' = 0'); out.push('произведение = 0, когда хотя бы один множитель = 0:'); }
+    else if (all.length > 1) out.push(factorsH(all).h + ' = 0 ⇔ ' + R(S(nfs[0])) + ' = 0');
+    const roots = [];
+    nfs.forEach(h => roots.push(...factorLines(h, out)));
+    if (!nfs.length) out.push('числитель не зависит от ' + I('x') + ' ⇒ решений нет');
+    uniqPts(roots).forEach(p => { if (D && !inD(D, p.v)) out.push(I('x') + ' = ' + ptHn(p) + ' ∉ ' + I('D') + ' — не подходит'); });
+    return out;
+  }
+  function testLines(g, ch, name, D) {         // пробные точки в интервалах
+    const out = [];
+    ch.segs.forEach(sg => {
+      if (!sg.ok) return;
+      const t = niceTest(sg.a, sg.b), tp = mkPt(recog(t) || N(0), t), q = valAt(g, tp);
+      const vh = q.node && simpleNode(q.node) ? R(q.node) + (isNum(q.node) ? '' : ' ≈ ' + fmtN(q.v, 3)) : '≈ ' + fmtN(q.v, 3);
+      out.push(ivH(sg) + ': ' + name + '(' + ptHn(tp) + ') = ' + vh + (sg.s > 0 ? ' &gt; 0 ⇒ +' : ' &lt; 0 ⇒ −'));
+    });
+    return out;
+  }
+  function derivLines(g, name, out) {          // производная подробно: правило → подстановка → общий знаменатель → множители
+    let ch = null; try { ch = chain(g); } catch (e) { ch = null; }
+    const d = S(diff(g));
+    let tg = null; try { tg = together(S(g)); } catch (e) { tg = null; }
+    const quot = tg && tg.df.some(h => hasX(S(h))) && tg.nf.some(h => hasX(S(h)));
+    if (ch && ch.length) {
+      const use = quot && ch.length > 2 ? ch.slice(0, -1) : ch;
+      out.push(name + ' = ' + use[0]); use.slice(1).forEach(h => out.push('= ' + h));
+    } else out.push(name + ' = ' + R(d));
+    const b = niceFrac(d);
+    let prevH = out[out.length - 1].replace(/^(.*? )?= /, '');
+    if (quot) {
+      const u = S(MUL(tg.nf)), v = S(MUL(tg.df));
+      let Nn = S(ADD([MUL([S(diff(u)), v]), MUL([MONE, u, S(diff(v))])]));
+      try { const e = expandAll(Nn); if (size(e) < 120) Nn = e; } catch (e) {}
+      const vH = factorsH(tg.df.concat(tg.df)).h;
+      const h = frac(R(Nn), vH);
+      if (h !== prevH) { out.push('<span class="hint">раскрываем скобки в числителе, приводим подобные:</span>'); out.push('= ' + h); prevH = h; }
+      try {
+        const c0 = content(Nn), fl = c0.m.concat(factorPoly(c0.rest)).flatMap(q => polyCoeffs(q) && deg(polyCoeffs(q)) >= 2 ? factorPoly(q) : [q]);
+        const fh = factorsH(fl, true), cf = fh.coef, cneg = rc(cf, ZERO) < 0, ca = cneg ? nneg(cf) : cf;
+        const top = (cneg ? '−' : '') + (isVal(ca, 1) ? '' : R(ca)) + fh.h;
+        const h2 = frac(top || '1', vH);
+        if (h2 !== prevH && top !== R(Nn) && fl.some(q => hasX(S(q)))) { out.push('<span class="hint">раскладываем числитель на множители:</span>'); out.push('= ' + h2); prevH = h2; }
+      } catch (e) {}
+    } else {
+      const a = niceFrac(d, true);
+      if (a.h !== prevH && a.h !== R(d)) { out.push('<span class="hint">' + (a.df.some(q => hasX(S(q))) ? 'приводим к общему знаменателю:' : 'выносим общие множители за скобки:') + '</span>'); out.push('= ' + a.h); prevH = a.h; }
+    }
+    if (b.h !== prevH) { out.push('<span class="hint">сокращаем одинаковые множители:</span>'); out.push('= ' + b.h); }
+    return { d, nice: b };
+  }
   function investigate(f0) {
     const f = S(normRoots(S(f0))), steps = [];
     if (!hasX(f)) throw new Error('Нужна функция от x');
@@ -2433,14 +2582,20 @@
     PTMAP = D.P.slice();
     const dLines = [];
     D.lines.forEach(({ c, z }) => {
-      let tail = '';
-      if (c.u.t === 'var') tail = '';
-      else if (c.rel === 'ne') tail = z.pts.length ? ' ⇒ ' + z.pts.map(p => Xh + ' ≠ ' + ptHn(p)).join(', ') : ' — верно при всех ' + Xh;
-      else {
+      dLines.push('<b>' + condH(c) + '</b>');
+      if (c.u.t === 'var') return;
+      const pc = polyCoeffs(c.u);
+      if (c.rel === 'ne') {
+        if (pc) { if (deg(pc) > 1) dLines.push('<span class="hint">решаем ' + R(c.u) + ' = 0:</span>'); polyLines(pc, dLines); }
+        dLines.push(z.pts.length ? '⇒ ' + z.pts.map(p => Xh + ' ≠ ' + ptHn(p)).join(', ') : '⇒ верно при всех ' + Xh);
+      } else {
         const one = chart(uniqPts(z.pts), x => condOkNum(c, x), p => condOk(c, p));
-        tail = ' ⇒ ' + Xh + ' ∈ ' + setH(one.segs, one.P, one.pin);
+        if (pc && c.rel !== 'le1') {
+          dLines.push('<span class="hint">метод интервалов: корни ' + R(c.u) + ' = 0</span>'); polyLines(pc, dLines);
+          one.segs.forEach(sg => { const t = niceTest(sg.a, sg.b), v = evalNode(c.u, t); dLines.push(ivH(sg) + ': при ' + Xh + ' = ' + fmtN(t, 2) + ' ' + R(c.u) + ' = ' + fmtN(v, 3) + (v > 0 ? ' &gt; 0' : ' &lt; 0')); });
+        }
+        dLines.push('⇒ ' + Xh + ' ∈ ' + setH(one.segs, one.P, one.pin));
       }
-      dLines.push(condH(c) + tail);
     });
     const DH = setH(D.segs, D.P, D.pin), allR = DH === '(−∞; +∞)';
     dLines.push(I('D') + '(' + Y + ') = ' + (allR ? 'ℝ' : DH));
@@ -2491,35 +2646,46 @@
     const zs = sf.zp;
     PTMAP = uniqPts(PTMAP.concat(zs));
     zLines.push('<b>с осью O' + Xh + '</b> (там ' + Y + ' = 0):');
-    const nfr = niceFrac(f), hasDen = nfr.df && nfr.df.some(g => !isNum(S(g)));
-    if (hasDen) {
-      const numH = R(S(MUL(nfr.nf.length ? nfr.nf : [ONE])));
-      zLines.push('дробь = 0, когда числитель = 0 (а знаменатель ≠ 0):');
-      zLines.push(numH + ' = 0 ⇒ ' + (zs.length ? zs.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
-    } else zLines.push(R(f) + ' = 0 ⇒ ' + (zs.length ? zs.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
+    zLines.push(Y + ' = ' + R(f) + ' = 0');
+    zLines.push(...zeroLines(f, Y, D));
+    zLines.push('⇒ ' + (zs.length ? zs.map(p => Xh + (p.node && simpleNode(p.node) ? ' = ' : ' ') + ptH(p)).join(', ') : 'нулей нет'));
     if (zs.length) zLines.push('⇒ точки ' + zs.map(p => '(' + ptHn(p) + '; 0)').join(', '));
     zs.forEach(p => special.push({ x: p.v, y: 0, t: 'zero' }));
     zLines.push('<b>знаки</b>: отмечаем на прямой нули и выколотые точки, в каждом интервале берём любое число и смотрим знак ' + Y + ':');
     zLines.push(signLine(sf));
-    sf.segs.forEach(sg => {
-      if (!sg.ok) return;
-      const t = niceTest(sg.a, sg.b), tp = mkPt(recog(t) || N(0), t), q = valAt(f, tp);
-      zLines.push(ivH(sg) + ': ' + Y + '(' + ptHn(tp) + ') = ' + (q.node ? R(q.node) + (isNum(q.node) ? '' : ' ≈ ' + fmtN(q.v, 3)) : '≈ ' + fmtN(q.v, 3)) + (sg.s > 0 ? ' &gt; 0 ⇒ +' : ' &lt; 0 ⇒ −'));
-    });
+    zLines.push(...testLines(f, sf, Y, D));
     const plus = sf.segs.filter(s => s.ok && s.s > 0).map(ivH), minus = sf.segs.filter(s => s.ok && s.s < 0).map(ivH);
     if (plus.length) zLines.push(Y + ' &gt; 0 (график выше O' + Xh + ') при ' + Xh + ' ∈ ' + plus.join(' ∪ '));
     if (minus.length) zLines.push(Y + ' &lt; 0 (график ниже O' + Xh + ') при ' + Xh + ' ∈ ' + minus.join(' ∪ '));
     steps.push({ cap: '3. Пересечение с осями и знаки', h: zLines, note: sf.num ? 'корни найдены численно' : null });
     // 4. разрывы и вертикальные асимптоты
     const vLines = [], VA = [];
+    const fH = R(f), fP = fH;
+    const tgF = (() => { try { return together(f); } catch (e) { return null; } })();
+    const numF = tgF ? S(MUL(tgF.nf.length ? tgF.nf : [ONE])) : null, denF = tgF && tgF.df.length ? S(MUL(tgF.df)) : null;
+    function whyLim(p, side, L) {
+      const sd = side < 0 ? '−0' : '+0', h = 1e-7 * Math.max(1, Math.abs(p.v));
+      if (denF && numF) {
+        const nq = valAt(numF, p), dv = evalNode(denF, p.v + side * h), dz = Math.abs(evalNode(denF, p.v)) < 1e-9;
+        if (dz && isFinite(nq.v) && Math.abs(nq.v) > 1e-12 && L && L.inf !== undefined) {
+          return ['<span class="hint">числитель ' + R(numF) + ' → ' + (nq.node && simpleNode(nq.node) ? R(nq.node) : fmtN(nq.v, 3)) + ', знаменатель ' + R(denF) + ' → ' + (dv > 0 ? '+0' : '−0') + ' ⇒ ' +
+            (nq.v > 0 ? '+' : '−') + '/' + (dv > 0 ? '+0' : '−0') + ' = ' + (L.inf > 0 ? '+∞' : '−∞') + '</span>'];
+        }
+      }
+      const ln = atoms(f, []).find(a => a.t === 'fn' && a.f === 'ln');
+      if (ln && Math.abs(evalNode(ln.u, p.v)) < 1e-9) return ['<span class="hint">при ' + Xh + ' → ' + ptHn(p) + sd + ': ' + R(ln.u) + ' → +0, ' + R(ln) + ' → −∞</span>'];
+      const t1 = p.v + side * 1e-3, t2 = p.v + side * 1e-6;
+      return ['<span class="hint">проверка: ' + Y + '(' + fmtN(t1, 4) + ') ≈ ' + fmtN(evalNode(f, t1), 3) + ', ' + Y + '(' + fmtN(t2, 7) + ') ≈ ' + fmtN(evalNode(f, t2), 3) + '</span>'];
+    }
     D.P.forEach((p, i) => {
       const L = D.segs[i].ok, Rr = D.segs[i + 1].ok, inside = D.pin[i];
       if (inside) return;                                              // точка из D — там функция непрерывна
       if (!L && !Rr) return;
       const pl = L ? sideLimit(f, p, -1) : null, pr = Rr ? sideLimit(f, p, 1) : null;
       const xa = Xh + '→' + ptHn(p);
-      if (L) vLines.push('lim<sub>' + xa + '−0</sub> ' + Y + ' = ' + limH(pl));
-      if (Rr) vLines.push('lim<sub>' + xa + '+0</sub> ' + Y + ' = ' + limH(pr));
+      vLines.push('<b>' + Xh + ' = ' + ptHn(p) + '</b> — ' + Xh + ' ∉ ' + I('D') + ', считаем односторонние пределы:');
+      if (L) { vLines.push('lim<sub>' + xa + '−0</sub> ' + fP + ' = ' + limH(pl)); vLines.push(...whyLim(p, -1, pl)); }
+      if (Rr) { vLines.push('lim<sub>' + xa + '+0</sub> ' + fP + ' = ' + limH(pr)); vLines.push(...whyLim(p, 1, pr)); }
       const inf = (pl && pl.inf !== undefined) || (pr && pr.inf !== undefined);
       if (inf) { vLines.push('⇒ ' + Xh + ' = ' + ptHn(p) + ' — вертикальная асимптота' + (L && Rr ? ' (разрыв 2-го рода)' : '')); VA.push({ v: p.v, h: ptHn(p), l: pl, r: pr }); }
       else if (L && Rr && pl && pr && pl.val && pr.val) {
@@ -2536,7 +2702,6 @@
     if (D.segs[D.segs.length - 1].ok) sides.push(1);
     const infs = sides.map(sg => ({ sg, r: atInf(f, sg) }));
     const sameBoth = infs.length === 2 && ['k', 'b'].every(q => limH(infs[0].r[q]) === limH(infs[1].r[q])) && !!(infs[0].r.k && infs[0].r.k.val);
-    const fH = R(f), fP = f.t === 'add' ? par(fH) : fH;
     const leadOf = (g, sg) => {
       try {
         srFrac = false; dcache.clear();
@@ -2580,16 +2745,21 @@
     // 6. первая производная
     const d1raw = S(diff(f)); if (size(d1raw) > 2500) throw new Error('Производная слишком громоздкая');
     const d1 = niceFrac(d1raw);
-    const d1n = size(d1.node) < size(d1raw) * 1.5 ? d1.node : d1raw;
+    const d1u = niceFrac(d1raw, true).node;
+    const d1n = size(d1u) < size(d1raw) * 1.5 ? d1u : size(d1.node) < size(d1raw) * 1.5 ? d1.node : d1raw;
     const s1 = signChart(d1n, D);
     PTMAP = uniqPts(PTMAP.concat(s1.P));
-    const mLines = [Y + '′ = ' + R(d1raw)];
-    if (d1.h !== R(d1raw)) mLines.push(Y + '′ = ' + d1.h);
+    const mLines = [];
+    derivLines(f, Y + '′', mLines);
     const crit = s1.P.filter((p, i) => s1.kind[i] === 'zero' || s1.kind[i] === 'und');
     const czero = crit.filter((p) => s1.kind[s1.P.indexOf(p)] === 'zero'), cund = crit.filter(p => s1.kind[s1.P.indexOf(p)] === 'und');
-    mLines.push(Y + '′ = 0 ⇒ ' + (czero.length ? czero.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
-    if (cund.length) mLines.push(Y + '′ не существует: ' + cund.map(p => Xh + ' = ' + ptHn(p)).join(', '));
+    mLines.push('<b>критические точки</b> (' + Y + '′ = 0 или не существует):');
+    mLines.push(...zeroLines(d1n, Y + '′', D));
+    if (mLines[mLines.length - 1].indexOf('не зависит') < 0) mLines.push('⇒ ' + (czero.length ? czero.map(p => Xh + (p.node && simpleNode(p.node) ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
+    if (cund.length) mLines.push(Y + '′ не существует (знаменатель = 0), но точка из ' + I('D') + ': ' + cund.map(p => Xh + ' = ' + ptHn(p)).join(', '));
+    mLines.push('<b>знаки ' + Y + '′</b> на интервалах (пробные точки):');
     mLines.push(signLine(s1, ['↗', '↘']));
+    mLines.push(...testLines(d1n, s1, Y + '′', D));
     const inc = s1.segs.filter(s => s.ok && s.s > 0).map(ivH), dec = s1.segs.filter(s => s.ok && s.s < 0).map(ivH);
     if (inc.length) mLines.push('возрастает на ' + inc.join(', '));
     if (dec.length) mLines.push('убывает на ' + dec.join(', '));
@@ -2611,12 +2781,15 @@
     const d2n = size(d2.node) < size(d2raw) * 1.5 ? d2.node : d2raw;
     const s2 = signChart(d2n, D);
     PTMAP = uniqPts(PTMAP.concat(s2.P));
-    const cLines = [Y + '″ = (' + (d1n === d1raw ? R(d1raw) : d1.h) + ')′'];
-    cLines.push('= ' + d2.h);
+    const cLines = [];
+    derivLines(d1n, Y + '″', cLines);
     const z2 = s2.P.filter((p, i) => s2.kind[i] === 'zero'), u2 = s2.P.filter((p, i) => s2.kind[i] === 'und');
-    cLines.push(Y + '″ = 0 ⇒ ' + (z2.length ? z2.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
-    if (u2.length) cLines.push(Y + '″ не существует: ' + u2.map(p => Xh + ' = ' + ptHn(p)).join(', '));
+    cLines.push(...zeroLines(d2n, Y + '″', D));
+    if (cLines[cLines.length - 1].indexOf('не зависит') < 0) cLines.push('⇒ ' + (z2.length ? z2.map(p => Xh + (p.node && simpleNode(p.node) ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
+    if (u2.length) cLines.push(Y + '″ не существует, но точка из ' + I('D') + ': ' + u2.map(p => Xh + ' = ' + ptHn(p)).join(', '));
+    cLines.push('<b>знаки ' + Y + '″</b> на интервалах:');
     cLines.push(signLine(s2, ['∪', '∩']));
+    cLines.push(...testLines(d2n, s2, Y + '″', D));
     const cu = s2.segs.filter(s => s.ok && s.s > 0).map(ivH), ca = s2.segs.filter(s => s.ok && s.s < 0).map(ivH);
     if (cu.length) cLines.push('выпукла вниз ∪ на ' + cu.join(', '));
     if (ca.length) cLines.push('выпукла вверх ∩ на ' + ca.join(', '));
@@ -2626,7 +2799,8 @@
       const l = s2.segs[i], r = s2.segs[i + 1];
       if (!l.ok || !r.ok || !l.s || !r.s || l.s === r.s) return;
       const q = valAt(f, p); infl.push({ p, q });
-      cLines.push('перегиб: (' + ptHn(p) + '; ' + (q.node ? R(q.node) : fmtN(q.v, 3)) + ')' + (q.node && !(isNum(q.node) && q.node.q === 1n) ? ' ≈ (' + fmtN(p.v, 2) + '; ' + fmtN(q.v, 2) + ')' : ''));
+      cLines.push(Y + '(' + ptHn(p) + ') = ' + (p.node && simpleNode(p.node) ? subsH(f, p) + ' = ' : '') + valH(q));
+      cLines.push('⇒ перегиб: (' + ptHn(p) + '; ' + (q.node && simpleNode(q.node) ? R(q.node) : fmtN(q.v, 3)) + ')' + (q.node && !(isNum(q.node) && q.node.q === 1n) ? ' ≈ (' + fmtN(p.v, 2) + '; ' + fmtN(q.v, 2) + ')' : ''));
       special.push({ x: p.v, y: q.v, t: 'infl' });
     });
     if (!infl.length) cLines.push('знак ' + Y + '″ не меняется ⇒ точек перегиба нет');
@@ -2641,6 +2815,7 @@
     infl.forEach(e => sum.push('перегиб (' + ptHn(e.p) + '; ' + (e.q.node ? R(e.q.node) : fmtN(e.q.v, 3)) + ')'));
     steps.push({ cap: '8. Итог — строим график', h: sum, ans: true, note: 'отмечаем асимптоты (пунктир), нули, экстремумы и перегибы, соединяем по таблицам знаков' });
     PTMAP = [];
+    steps.forEach(st => { st.h = [].concat(st.h).map(h => h.replace(/<wbr>/g, '')); });
     return {
       steps, D: { segs: D.segs.map(s => ({ a: s.a, b: s.b, ok: s.ok })) }, parity,
       zeros: zs.map(p => ({ v: p.v, h: ptH(p) })), VA, OBL,

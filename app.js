@@ -569,9 +569,9 @@
     if (r.kind !== 'num') card('главный член', r.leadH, { delay: 0.12, color: '#8e8e93', cls: 'check' });
     if (r.sub) card('замена', r.sub, { delay: 0.16, color: '#8e8e93', cls: 'check' });
   }
-  function stepBoxes(list) {
+  function stepBoxes(list, raw) {
     return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
-      (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => '<div class="fx-line">' + h + '</div>').join('') +
+      (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => raw || i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => raw || i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => '<div class="fx-line">' + h + '</div>').join('') +
       (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
@@ -582,7 +582,7 @@
       const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : k === 'inv' ? invRes : tanRes;
       if (!r) return;
       title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная', inv: 'Исследование' })[k] + ' — решение'; stitle.style.color = COLORS[0];
-      html = given(fx.innerHTML) + (k === 'inv' ? '<div class="invs">' + stepBoxes(r.steps) + '</div>' : stepBoxes(r.steps));
+      html = given(fx.innerHTML) + (k === 'inv' ? '<div class="invs">' + stepBoxes(r.steps, true) + '</div>' : stepBoxes(r.steps));
     } else if (k === 'lim') {
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
