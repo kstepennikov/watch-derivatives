@@ -1867,8 +1867,109 @@
     return { y0, k, steps };
   }
 
+
+  /* =====================================================================
+     ПРИБЛИЖЁННОЕ ЗНАЧЕНИЕ С ТОЧНОСТЬЮ Δ (остаток в форме Лагранжа)
+     ===================================================================== */
+  function fmtN(v, d) {
+    if (!isFinite(v)) return '—';
+    if (v !== 0 && Math.abs(v) < 1e-4) {
+      const e = Math.floor(Math.log10(Math.abs(v))), m = v / Math.pow(10, e);
+      return (+m.toFixed(2)).toString().replace('.', ',').replace('-', '−') + '·10<sup>' + String(e).replace('-', '−') + '</sup>';
+    }
+    return (+v.toFixed(d === undefined ? 6 : d)).toString().replace('.', ',').replace('-', '−');
+  }
+  const numH = n => { const v = evalNode(n, 0); return (isNum(n) && n.q === 1n) ? R(n) : R(n) + ' ≈ ' + fmtN(v); };
+  // по числу подобрать f, x₀, x
+  function apxSetup(E) {
+    if (!(E.t === 'pow' && isNum(S(E.e)))) E = S(E);
+    else E = POW(S(E.b), S(E.e));
+    if (E.t === 'const' && E.name === 'e') return { f: FN('exp', X), x0: ZERO, x: ONE, why: 'e = e<sup>1</sup>: берём f(x) = e<sup>x</sup>, x₀ = 0' };
+    if (E.t === 'pow' && isNum(E.e) && !isInt(E.e) && isNum(S(E.b))) {
+      const B = S(E.b), al = E.e, q = Number(al.q), bv = nval(B);
+      let r = Math.round(Math.pow(bv, 1 / q)); if (r < 1) r = 1;
+      const x0 = N(big(r) ** big(q));
+      return { f: POW(X, al), x0, x: B, why: 'берём f(x) = ' + R(S(POW(X, al))) + ' и ближайшую «удобную» точку x₀ = ' + R(x0) + ' — из неё корень извлекается точно' };
+    }
+    if (E.t === 'fn' && !hasX(E.u)) {
+      const c = S(E.u), cv = evalNode(c, 0);
+      if (!isFinite(cv)) throw new Error('Неверное число');
+      if (E.f === 'ln') return { f: FN('ln', X), x0: ONE, x: c, why: 'f(x) = ln x, x₀ = 1 (ln 1 = 0)' };
+      if (['exp', 'sin', 'cos', 'tan', 'arctan', 'arcsin', 'sinh', 'cosh', 'tanh'].includes(E.f)) {
+        if (Math.abs(cv) > 1.6) throw new Error('Аргумент далеко от 0 — задайте x₀ в «Тейлоре»');
+        return { f: FN(E.f, X), x0: ZERO, x: c, why: 'f(x) = ' + R(FN(E.f, X)) + ', x₀ = 0 (значения в нуле известны точно)' };
+      }
+    }
+    throw new Error('Не узнаю число: √, ∛, sin, cos, eˣ, ln…');
+  }
+  function approx(E, deltaNode) {
+    const st = apxSetup(E), f = S(st.f), x0 = S(st.x0), xN = S(st.x);
+    const D = evalNode(deltaNode, 0);
+    if (!(D > 0)) throw new Error('Δ должна быть > 0');
+    const a = evalNode(x0, 0), xv = evalNode(xN, 0), h = S(ADD([xN, MUL([MONE, x0])])), hv = xv - a;
+    const steps = [];
+    steps.push({ cap: 'Выбираем функцию и точку', h: [I('f') + '(' + I('x') + ') = ' + R(f) + ',&nbsp; ' + I('x') + '<sub>0</sub> = ' + R(x0) + ',&nbsp; ' + I('x') + ' = ' + numH(xN),
+      'шаг ' + I('h') + ' = ' + I('x') + ' − ' + I('x') + '<sub>0</sub> = ' + numH(h)], note: st.why });
+    steps.push({ cap: 'Формула Тейлора с остатком в форме Лагранжа', h: [I('f') + '(' + I('x') + ') = ' + I('T') + '<sub>' + I('n') + '</sub>(' + I('x') + ') + ' + I('R') + '<sub>' + I('n') + '</sub>',
+      I('R') + '<sub>' + I('n') + '</sub> = ' + frac(I('f') + '<sup>(' + I('n') + '+1)</sup>(ξ)', '(' + I('n') + '+1)!') + DOT + I('h') + '<sup>' + I('n') + '+1</sup>'],
+      note: 'ξ лежит между ' + R(x0) + ' и ' + fmtN(xv) + '. ξ неизвестна, поэтому |R| оцениваем сверху: берём наибольшее |f<sup>(n+1)</sup>| на этом отрезке' });
+    const ders = [f];
+    const lo = Math.min(a, xv), hi = Math.max(a, xv);
+    let n = 0, chosen = null; const tries = [];
+    for (n = 1; n <= 10; n++) {
+      while (ders.length <= n + 1) { const d = S(diff(ders[ders.length - 1])); if (size(d) > 3000) throw new Error('Слишком громоздко'); ders.push(d); }
+      const d = ders[n + 1];
+      const K = 200, vals = [];
+      for (let i = 0; i <= K; i++) vals.push(Math.abs(evalNode(d, lo + (hi - lo) * i / K)));
+      if (vals.some(v => !isFinite(v))) throw new Error('Производная не определена на отрезке');
+      let inc = true, dec = true;
+      for (let i = 1; i <= K; i++) { if (vals[i] < vals[i - 1] - 1e-15) inc = false; if (vals[i] > vals[i - 1] + 1e-15) dec = false; }
+      let M, Mh, why;
+      const fact1 = Number(fact(n + 1));
+      const endLo = a <= xv ? x0 : xN, endHi = a <= xv ? xN : x0;
+      const dH = I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ) = ' + R(S(subs(d, { t: 'const', name: 'xi' })));
+      if (dec || inc) {
+        const end = dec ? endLo : endHi, endV = vals[dec ? 0 : K];
+        let exact = S(subs(d, end)); if (evalNode(exact, 0) < 0) exact = S(MUL([MONE, exact]));
+        const isX0 = end === x0;
+        M = endV;
+        why = '|f<sup>(' + (n + 1) + ')</sup>(ξ)| ' + (dec ? 'убывает' : 'возрастает') + ' на отрезке ⇒ наибольшее значение при ξ = ' + (isX0 ? R(x0) : fmtN(evalNode(end, 0)));
+        Mh = '|' + I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)| ≤ ' + (isX0 && size(exact) < 30 ? R(exact) + (isNum(exact) && exact.q === 1n ? '' : ' ≈ ' + fmtN(Math.abs(evalNode(exact, 0)))) : fmtN(M * (1 + 1e-9), 6));
+      } else {
+        M = Math.max(...vals); why = 'берём наибольшее значение |f<sup>(' + (n + 1) + ')</sup>| на отрезке';
+        Mh = '|' + I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)| ≤ ' + fmtN(M * 1.0001, 6);
+      }
+      const bound = M * Math.pow(Math.abs(hv), n + 1) / fact1;
+      const ok = bound < D;
+      tries.push({ cap: 'n = ' + n + ': оцениваем R<sub>' + n + '</sub>' + (ok ? ' — хватает' : ' — мало'),
+        h: [dH, Mh, '|' + I('R') + '<sub>' + n + '</sub>| ≤ ' + frac(Mh.split('≤ ')[1].replace(/ ≈ .*$/, ''), (n + 1) + '!') + DOT + '|' + fmtN(hv) + '|<sup>' + (n + 1) + '</sup> ≈ ' + fmtN(bound) + (ok ? ' &lt; ' : ' &gt; ') + fmtN(D)],
+        note: why, ans: ok });
+      if (ok) { chosen = n; break; }
+    }
+    if (chosen === null) throw new Error('Не хватило 10 членов');
+    steps.push(...tries);
+    // многочлен
+    const terms = [], lines = [];
+    let sum = 0;
+    for (let k = 0; k <= chosen; k++) {
+      const v = S(subs(ders[k], x0)), c = S(MUL([v, N(1n, fact(k))]));
+      const tv = evalNode(c, 0) * Math.pow(hv, k); sum += tv;
+      lines.push(k === 0 ? I('f') + '(' + R(x0) + ') = ' + R(v) + (isNum(v) ? '' : ' ≈ ' + fmtN(tv, 7))
+        : frac(I('f') + '<sup>(' + k + ')</sup>(' + R(x0) + ')', k + '!') + DOT + I('h') + (k > 1 ? '<sup>' + k + '</sup>' : '') + ' = ' + (k === 1 ? wv(v) : frac(R(v), String(fact(k)))) + DOT + fmtN(hv) + (k > 1 ? '<sup>' + k + '</sup>' : '') + ' = ' + fmtN(tv, 7));
+      terms.push(tv);
+    }
+    steps.push({ cap: 'Значения производных в x₀ = ' + R(x0) + ' и слагаемые многочлена', h: ders.slice(1, chosen + 1).map((d, i) => I('f') + '<sup>(' + (i + 1) + ')</sup>(' + I('x') + ') = ' + R(d)).concat(lines) });
+    const digits = Math.max(1, Math.ceil(-Math.log10(D)));
+    const rnd = Math.round(sum * Math.pow(10, digits)) / Math.pow(10, digits);
+    steps.push({ cap: 'Складываем', h: [I('T') + '<sub>' + chosen + '</sub> = ' + terms.map((t, i) => (i === 0 ? fmtN(t, 7) : (t < 0 ? OP('−') + fmtN(-t, 7) : OP('+') + fmtN(t, 7)))).join('') + ' = ' + fmtN(sum, 7)] });
+    const tru = evalNode(E, 0);
+    steps.push({ cap: 'Ответ (с точностью Δ = ' + fmtN(D) + ')', h: ['≈ ' + fmtN(sum, digits + 1)], ans: true,
+      note: 'проверка: точное значение ' + fmtN(tru, digits + 3) + ', ошибка ' + fmtN(Math.abs(tru - sum)) + ' &lt; Δ' + (Math.abs(rnd - tru) < D ? '; можно округлить до ' + fmtN(rnd, digits) : '') });
+    return { value: sum, n: chosen, steps, f, x0, xN, rounded: rnd, digits, truth: tru, D };
+  }
+
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff, implicit, param, tangentExplicit, hasY,
+    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff, implicit, param, tangentExplicit, hasY, approx,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;

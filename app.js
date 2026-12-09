@@ -35,21 +35,24 @@
     tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' },
     lim: { badge: 'lim', name: 'Пределы' },
     imp: { badge: '<i>F</i>(<i>x</i>,<i>y</i>)', name: 'Неявная' },
-    par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' }
+    par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' },
+    apx: { badge: '≈', name: 'Приближённо' }
   };
-  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'] };
   const CHIPM = {
     der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
     imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
-    par: { f: '<i>x</i>(<i>t</i>)', g: '<i>y</i>(<i>t</i>)', pt: '<i>t</i><sub>0</sub>' }
+    par: { f: '<i>x</i>(<i>t</i>)', g: '<i>y</i>(<i>t</i>)', pt: '<i>t</i><sub>0</sub>' },
+    apx: { f: 'число', dl: 'Δ' }
   };
   const PHM = {
     der: { p: 'x₀ — для касательной' },
     imp: { f: 'левая часть (x, y)', g: 'правая часть (x, y)', px: 'x₀ — для касательной', py: 'y₀ — для касательной' },
-    par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' }
+    par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' },
+    apx: { f: 'число: ⁴√1.24, sin(0.3)…', dl: 'Δ, например 0.001' }
   };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001' };
   const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
@@ -60,7 +63,7 @@
       const v = k === active ? expr : fields[k];
       const lbl = (CHIPM[mode] && CHIPM[mode][k]) || CHIP[k];
       let val;
-      if (k === 'f' && mode !== 'par') val = (mode === 'lim' || mode === 'imp') && !v ? '…' : '';
+      if (k === 'f' && mode !== 'par') val = (mode === 'lim' || mode === 'imp' || mode === 'apx') && !v ? '…' : '';
       else val = (['a', 'd'].includes(k) || (mode === 'imp' && k === 'g') ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
       return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + lbl + val + '</button>';
     }).join('');
@@ -234,7 +237,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -349,6 +352,7 @@
     if (mode === 'lim') return goLim(f);
     if (mode === 'imp') return goImp(f);
     if (mode === 'par') return goPar(f);
+    if (mode === 'apx') return goApx(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -387,6 +391,20 @@
       card('касательная', tanLine(r.steps, 'Касательная'), { delay: 0.12, color: COLORS[1], k: 'imp', tap: true });
       card('нормаль', tanLine(r.steps, 'Нормаль'), { delay: 0.16, color: '#8e8e93', cls: 'check' });
     }
+  }
+  /* ---------- приближённое значение ---------- */
+  let apxRes = null;
+  function goApx(E) {
+    if (CAS.hasX(E)) { shake('Нужно число, без x'); return; }
+    let D; try { D = parseField(fields.dl || ''); } catch (e) { setField('dl'); shake('Введите Δ'); return; }
+    let r; try { r = CAS.approx(E, D); } catch (e) { shake(e.message.length > 44 ? 'Не удалось' : e.message); return; }
+    apxRes = r;
+    fx.innerHTML = shownExpr(fields.f) + ', Δ = ' + shownExpr(fields.dl);
+    show(resultView); buzz([12, 30, 12]);
+    const f = v => (+v.toFixed(r.digits + 1)).toString().replace('.', ',');
+    card('≈', f(r.value), { k: 'apx', tap: true, color: COLORS[0] });
+    card('сколько членов', '<i>n</i> = ' + r.n + ' (многочлен ' + r.n + '-й степени)', { delay: 0.08, color: COLORS[2], cls: 'check' });
+    card('проверка', 'точно: ' + (+r.truth.toFixed(r.digits + 3)).toString().replace('.', ',') + ', ошибка ' + Math.abs(r.truth - r.value).toExponential(1).replace('.', ',') + ' &lt; Δ', { delay: 0.12, color: '#8e8e93', cls: 'check' });
   }
   /* ---------- параметрическая функция ---------- */
   function goPar(xt) {
@@ -496,10 +514,10 @@
   /* ---------- экран решения ---------- */
   function openSteps(k) {
     let title, html;
-    if (k === 'imp' || k === 'par' || k === 'tan') {
-      const r = k === 'imp' ? impRes : k === 'par' ? parRes : tanRes;
+    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx') {
+      const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : tanRes;
       if (!r) return;
-      title = (k === 'imp' ? 'Неявная' : k === 'par' ? 'Параметрическая' : 'Касательная') + ' — решение'; stitle.style.color = COLORS[0];
+      title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная' })[k] + ' — решение'; stitle.style.color = COLORS[0];
       html = given(fx.innerHTML) + stepBoxes(r.steps);
     } else if (k === 'lim') {
       if (!limRes) return;
@@ -551,10 +569,10 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }
