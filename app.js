@@ -33,11 +33,23 @@
     der: { badge: '<i>f</i>′', name: 'Производные' },
     int: { badge: '∫', name: 'Интегралы' },
     tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' },
-    lim: { badge: 'lim', name: 'Пределы' }
+    lim: { badge: 'lim', name: 'Пределы' },
+    imp: { badge: '<i>F</i>(<i>x</i>,<i>y</i>)', name: 'Неявная' },
+    par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' }
   };
-  const FIELDS = { tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'] };
+  const CHIPM = {
+    der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
+    imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
+    par: { f: '<i>x</i>(<i>t</i>)', g: '<i>y</i>(<i>t</i>)', pt: '<i>t</i><sub>0</sub>' }
+  };
+  const PHM = {
+    der: { p: 'x₀ — для касательной' },
+    imp: { f: 'левая часть (x, y)', g: 'правая часть (x, y)', px: 'x₀ — для касательной', py: 'y₀ — для касательной' },
+    par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' }
+  };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '' };
   const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
@@ -46,14 +58,18 @@
     if (chips.hidden) return;
     chips.innerHTML = FIELDS[mode].map(k => {
       const v = k === active ? expr : fields[k];
-      const val = k === 'f' ? (mode === 'lim' ? (v ? '' : '…') : '') : (k === 'a' || k === 'd' ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
-      return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + CHIP[k] + val + '</button>';
+      const lbl = (CHIPM[mode] && CHIPM[mode][k]) || CHIP[k];
+      let val;
+      if (k === 'f' && mode !== 'par') val = (mode === 'lim' || mode === 'imp') && !v ? '…' : '';
+      else val = (['a', 'd'].includes(k) || (mode === 'imp' && k === 'g') ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
+      return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + lbl + val + '</button>';
     }).join('');
   }
   chips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { buzz(6); setField(c.dataset.f); } });
   function openMode(m) {
     mode = m; fields[active] = expr; active = 'f'; expr = fields.f; histPos = -1;
     $('modeBtn').innerHTML = '‹ ' + MODES[m].badge;
+    page = 'main'; renderKeys();
     show(inputView); showExpr();
   }
   menuView.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { buzz(10); openMode(b.dataset.mode); } });
@@ -104,7 +120,8 @@
       else if (c === '«') out += '<span class="ifrac"><span class="inum">' + (nx === '¦' ? SLOT : '');
       else if (c === '¦') out += '</span><span class="iden">' + (nx === '»' ? SLOT : '');
       else if (c === '»') out += '</span></span>';
-      else if (c === 'x') out += '<i>x</i>';
+      else if (c === 'x' || c === 'y') out += '<i>' + c + '</i>';
+      else if (c === 't' && !/[a-z]/.test(s[i - 1] || '') && !/[a-z]/.test(nx || '')) out += '<i>t</i>';
       else out += esc(c);
     }
     if (caret) { if (/[{«¦]$/.test(s)) out += SLOT; out += '<span class="caret"></span>'; }
@@ -146,6 +163,8 @@
   function renderKeys() {
     keypad.innerHTML = '';
     let keys = PAGES[page].flat();
+    if (mode === 'imp') keys = keys.map(k => k === '.' ? 'y' : k);
+    if (mode === 'par') keys = keys.map(k => k === 'x' ? 't' : k);
     keyMode = top();
     if (keyMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя / дроби
     keys.forEach(k => {
@@ -161,13 +180,14 @@
       if (k === '=' && keyMode) b.classList.add('half');
       if (k === '→') b.classList.add('exit');
       if (k === '^') { b.classList.add('pow'); powKey = b; }
-      b.innerHTML = k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      if (k === 'y' || k === 't') b.classList.add('var');
+      b.innerHTML = (k === 'y' || k === 't') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
   }
   function showExpr() {
     exprText.classList.toggle('ph', !expr);
-    if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = PH[active] || 'f(x)';
+    if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = (PHM[mode] && PHM[mode][active]) || PH[active] || 'f(x)';
     display.classList.toggle('integral', mode === 'int' && active === 'f');
     exprText.scrollLeft = exprText.scrollWidth;
     updatePowKey(); renderChips();
@@ -214,7 +234,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -256,9 +276,12 @@
     if (n === 0) return '<i>f</i>(' + arg + ')';
     return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(' + arg + ')' : '<i>f</i><sup>(' + n + ')</sup>(' + arg + ')';
   }
+  const toParseM = s => mode === 'par' ? toParse(s).replace(/(^|[^a-z])t(?![a-z])/g, '$1x') : toParse(s);
   function parseField(s, allowX) {
-    const node = CAS.parse(toParse(s));
-    if (!allowX && CAS.hasX(node)) throw new Error('Здесь не должно быть x');
+    const node = CAS.parse(toParseM(s));
+    if (!allowX && CAS.hasX(node)) throw new Error(mode === 'par' ? 'Здесь не должно быть t' : 'Здесь не должно быть x');
+    if (mode !== 'imp' && CAS.hasY(node)) throw new Error('y — в режиме «Неявная»');
+    if (!allowX && CAS.hasY(node)) throw new Error('Здесь не должно быть y');
     return node;
   }
   function shownExpr(s) {
@@ -324,6 +347,8 @@
     if (mode === 'der') return goDer(f);
     if (mode === 'int') return goInt(f);
     if (mode === 'lim') return goLim(f);
+    if (mode === 'imp') return goImp(f);
+    if (mode === 'par') return goPar(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -333,6 +358,53 @@
     show(resultView); buzz([12, 30, 12]);
     for (let i = 0; i < 4 && !failed; i++) addCard(i * 0.09);
     moreBtn();
+    tanRes = null;
+    if (fields.p) {
+      try {
+        const x0 = parseField(fields.p); tanRes = CAS.tangentExplicit(f, x0);
+        const tc = card('касательная в <i>x</i><sub>0</sub> = ' + CAS.toHTML(CAS.simplify(x0)), tanLine(tanRes.steps, 'Касательная'), { k: 'tan', tap: true, color: COLORS[1], delay: 0.1 });
+        list.insertBefore(tc, list.firstChild.nextSibling);
+      } catch (e) { const ec = card('касательная', e.message, { cls: 'error' }); list.insertBefore(ec, list.firstChild.nextSibling); }
+    }
+  }
+  let tanRes = null, impRes = null, parRes = null;
+  function tanLine(st, cap) { const s0 = st.find(s => s.cap.startsWith(cap)); if (!s0) return '—'; const h = Array.isArray(s0.h) ? s0.h[s0.h.length - 1] : s0.h; return h; }
+  /* ---------- неявная функция ---------- */
+  function goImp(L) {
+    let G, x0 = null, y0 = null;
+    try { G = fields.g ? parseField(fields.g, true) : CAS.parse('0'); } catch (e) { setField('g'); shake(e.message); return; }
+    if (fields.px || fields.py) {
+      try { x0 = parseField(fields.px || ''); } catch (e) { setField('px'); shake('Введите x₀'); return; }
+      try { y0 = parseField(fields.py || ''); } catch (e) { setField('py'); shake('Введите y₀'); return; }
+    }
+    let r; try { r = CAS.implicit(L, G, x0, y0); } catch (e) { shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
+    impRes = r;
+    fx.innerHTML = shownExpr(fields.f) + ' = ' + (fields.g ? shownExpr(fields.g) : '0');
+    show(resultView); buzz([12, 30, 12]);
+    card('<i>y</i>′ =', CAS.toHTML(r.yp), { k: 'imp', tap: true, color: COLORS[0] });
+    if (x0) {
+      card('<i>y</i>′ в точке', r.k === null ? '∞ (касательная вертикальна)' : CAS.toHTML(r.k), { delay: 0.08, color: COLORS[2], cls: 'check' });
+      card('касательная', tanLine(r.steps, 'Касательная'), { delay: 0.12, color: COLORS[1], k: 'imp', tap: true });
+      card('нормаль', tanLine(r.steps, 'Нормаль'), { delay: 0.16, color: '#8e8e93', cls: 'check' });
+    }
+  }
+  /* ---------- параметрическая функция ---------- */
+  function goPar(xt) {
+    let yt, t0 = null;
+    if (!fields.g) { setField('g'); shake('Введите y(t)'); return; }
+    try { yt = parseField(fields.g, true); } catch (e) { setField('g'); shake(e.message); return; }
+    if (fields.pt) { try { t0 = parseField(fields.pt); } catch (e) { setField('pt'); shake(e.message); return; } }
+    let r; try { r = CAS.param(xt, yt, t0); } catch (e) { shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
+    parRes = r;
+    const T = h => h.replace(/<i>x<\/i>/g, '<i>t</i>');
+    fx.innerHTML = '<i>x</i> = ' + T(shownExpr(fields.f)) + ', <i>y</i> = ' + T(shownExpr(fields.g));
+    show(resultView); buzz([12, 30, 12]);
+    card('<i>y</i>′<sub><i>x</i></sub> =', T(CAS.toHTML(r.yp)), { k: 'par', tap: true, color: COLORS[0] });
+    card('<i>y</i>″<sub><i>xx</i></sub> =', T(CAS.toHTML(r.ypp)), { k: 'par', tap: true, color: COLORS[1], delay: 0.08 });
+    if (t0) {
+      card('касательная', tanLine(r.steps, 'Касательная'), { delay: 0.12, color: COLORS[2], k: 'par', tap: true });
+      card('нормаль', tanLine(r.steps, 'Нормаль'), { delay: 0.16, color: '#8e8e93', cls: 'check' });
+    }
   }
 
   /* ---------- интегралы ---------- */
@@ -417,14 +489,19 @@
   }
   function stepBoxes(list) {
     return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
-      (Array.isArray(s.h) ? s.h : [s.h]).map(h => '<div class="fx-line">' + h + '</div>').join('') +
+      (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => '<div class="fx-line">' + h + '</div>').join('') +
       (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
   /* ---------- экран решения ---------- */
   function openSteps(k) {
     let title, html;
-    if (k === 'lim') {
+    if (k === 'imp' || k === 'par' || k === 'tan') {
+      const r = k === 'imp' ? impRes : k === 'par' ? parRes : tanRes;
+      if (!r) return;
+      title = (k === 'imp' ? 'Неявная' : k === 'par' ? 'Параметрическая' : 'Касательная') + ' — решение'; stitle.style.color = COLORS[0];
+      html = given(fx.innerHTML) + stepBoxes(r.steps);
+    } else if (k === 'lim') {
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
       html = given(fx.innerHTML) + stepBoxes(limRes.steps);
@@ -474,10 +551,10 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a', 'd'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }

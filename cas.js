@@ -15,7 +15,7 @@
   }
   const ZERO = N(0), ONE = N(1), MONE = N(-1), HALF = N(1, 2);
   const X = { t: 'var' };
-  const CE = { t: 'const', name: 'e' }, CPI = { t: 'const', name: 'pi' };
+  const CE = { t: 'const', name: 'e' }, CPI = { t: 'const', name: 'pi' }, YC = { t: 'const', name: 'Y' };
   const ADD = a => ({ t: 'add', a }), MUL = a => ({ t: 'mul', a });
   const POW = (b, e) => ({ t: 'pow', b, e }), FN = (f, u) => ({ t: 'fn', f, u });
   const isNum = n => n.t === 'num';
@@ -32,7 +32,7 @@
     atan: 'arctan', arctg: 'arctan', arccot: 'arccot', arcctg: 'arccot', sinh: 'sinh', sh: 'sinh',
     cosh: 'cosh', ch: 'cosh', tanh: 'tanh', th: 'tanh'
   };
-  const IDS = Object.keys(FUNCS).concat(['x', 'e', 'pi']).sort((a, b) => b.length - a.length);
+  const IDS = Object.keys(FUNCS).concat(['x', 'y', 'e', 'pi']).sort((a, b) => b.length - a.length);
 
   function tokenize(src) {
     const s = String(src).toLowerCase()
@@ -110,6 +110,7 @@
         throw new Error('Неожиданный знак «' + t.v + '»');
       }
       if (t.v === 'x') return X;
+      if (t.v === 'y') return YC;
       if (t.v === 'e') return CE;
       if (t.v === 'pi') return CPI;
       const name = FUNCS[t.v];
@@ -302,6 +303,9 @@
       const m = e.p < 0n ? -e.p : e.p; const p = b.p ** m, q = b.q ** m;
       return e.p < 0n ? N(q, p) : N(p, q);
     }
+    if (isNum(b) && isNum(e) && b.p > 0n && e.q > 1n && e.q < 6n && e.p > e.q) {     // 2^(3/2) = 2·√2
+      const k = e.p / e.q; return sMul([sPow(b, N(k)), sPow(b, N(e.p - k * e.q, e.q))]);
+    }
     if (isNum(b) && isNum(e) && b.p > 0n && e.q > 1n && e.q < 6n) {
       const rp = iroot(b.p, Number(e.q)), rq = iroot(b.q, Number(e.q));
       if (rp !== null && rq !== null) return sPow(N(rp, rq), N(e.p));
@@ -445,7 +449,7 @@
         if (n.p < 0n) return '−' + R(nneg(n));
         return n.q === 1n ? String(n.p) : frac(String(n.p), String(n.q));
       case 'var': return '<i>x</i>';
-      case 'const': return n.name === 'e' ? '<i>e</i>' : n.name === 'xi' ? '<i>ξ</i>' : n.name === 'T' ? '<i>t</i>' : 'π';
+      case 'const': return n.name === 'e' ? '<i>e</i>' : n.name === 'xi' ? '<i>ξ</i>' : n.name === 'T' ? '<i>t</i>' : n.name === 'Y' ? '<i>y</i>' : n.name === 'YP' ? '<i>y</i>′' : n.name === 'XC' ? '<i>x</i>' : 'π';
       case 'add': {
         let out = '', arr = n.a;
         if (splitSign(arr[0]).neg) { const j = arr.findIndex(t => !splitSign(t).neg); if (j > 0) arr = [arr[j]].concat(arr.filter((_, i) => i !== j)); }
@@ -1665,8 +1669,206 @@
     ];
   }
 
+
+  /* =====================================================================
+     НЕЯВНАЯ ФУНКЦИЯ F(x, y) = G(x, y), ПАРАМЕТРИЧЕСКАЯ x(t), y(t), КАСАТЕЛЬНАЯ
+     ===================================================================== */
+  const YP = { t: 'const', name: 'YP' }, XC = { t: 'const', name: 'XC' };
+  const hasY = n => key(n).includes('Y');
+  const dX = n => S(diff(n));                                       // y — как константа
+  function dY(n) {                                                  // частная по y
+    const sw = replaceKey(replaceKey(n, 'x', XC), 'Y', X);
+    const d = S(diff(sw));
+    return S(replaceKey(replaceKey(d, 'x', YC), 'XC', X));
+  }
+  const atPt = (n, x0, y0) => S(replaceKey(subs(n, x0), 'Y', y0));
+  const totD = n => S(ADD([dX(n), MUL([dY(n), YP])]));
+  function splitFrac(n) {                                          // n = num/den
+    n = S(n);
+    if (n.t === 'pow' && isNum(n.e) && n.e.p < 0n && (hasX(n.b) || hasY(n.b))) return { num: ONE, den: S(POW(n.b, nneg(n.e))) };
+    if (n.t !== 'mul') return { num: n, den: ONE };
+    const nf = [], df = [];
+    n.a.forEach(q => { if (q.t === 'pow' && isNum(q.e) && q.e.p < 0n && (hasX(q.b) || hasY(q.b))) df.push(S(POW(q.b, nneg(q.e)))); else nf.push(q); });
+    return { num: nf.length ? S(MUL(nf)) : ONE, den: df.length ? S(MUL(df)) : ONE };
+  }
+  function tryExpand(n) { try { const e = expandAll(n); return size(e) <= size(n) * 3 + 20 ? e : n; } catch (er) { return n; } }
+  function tangentLines(x0, y0, k, varH) {                         // k = null → вертикальная
+    const out = [];
+    if (k === null) {
+      out.push({ cap: 'Касательная вертикальна (x′ = 0)', h: '<i>x</i> = ' + R(x0) });
+      out.push({ cap: 'Нормаль горизонтальна', h: '<i>y</i> = ' + R(y0) });
+      return out;
+    }
+    const dxH = isVal(x0, 0) ? '<i>x</i>' : par('<i>x</i>' + join2(ZERO, MUL([MONE, x0])).replace(/^0/, ''));
+    const tan = S(ADD([y0, MUL([k, ADD([X, MUL([MONE, x0])])])]));
+    out.push({ cap: 'Касательная: y = y₀ + y′(x₀)·(x − x₀)', h: ['<i>y</i> = ' + R(y0) + OP('+') + wv(k) + DOT + dxH, '<i>y</i> = ' + R(tan)], ans: true });
+    if (isVal(k, 0)) out.push({ cap: 'Нормаль: перпендикулярна касательной', h: '<i>x</i> = ' + R(x0) });
+    else {
+      const nk = S(MUL([MONE, POW(k, MONE)]));
+      const nor = S(ADD([y0, MUL([nk, ADD([X, MUL([MONE, x0])])])]));
+      out.push({ cap: 'Нормаль: угловой коэффициент −1/y′(x₀) = ' + R(nk), h: ['<i>y</i> = ' + R(y0) + OP('+') + wv(nk) + DOT + dxH, '<i>y</i> = ' + R(nor)] });
+    }
+    return out;
+  }
+
+  /* ---- приведение к одной дроби с сокращением общих множителей ---- */
+  function monoPow(t, k) {               // степень множителя k (x или y) в одночлене t
+    const fs = t.t === 'mul' ? t.a : [t];
+    let p = ZERO;
+    fs.forEach(f => { if (key(f) === k) p = nadd(p, ONE); else if (f.t === 'pow' && key(f.b) === k && isNum(f.e)) p = nadd(p, f.e); });
+    return p;
+  }
+  function content(sum) {                // вынести общий одночлен xᵃyᵇ из суммы
+    if (sum.t !== 'add') return { m: [], rest: sum };
+    const m = [];
+    ['x', 'Y'].forEach(k => {
+      let mn = null;
+      for (const t of sum.a) { const p = monoPow(t, k); mn = mn === null || rc(p, mn) < 0 ? p : mn; }
+      if (mn && rc(mn, ZERO) > 0) m.push(S(POW(k === 'x' ? X : YC, mn)));
+    });
+    let g = 0n;
+    for (const t of sum.a) { const [c] = splitCoef(t); if (!isNum(c) || c.q !== 1n) { g = 0n; break; } g = gcd(g, c.p); }
+    if (g > 1n) m.push(N(g));
+    if (!m.length) return { m, rest: sum };
+    let rest = S(MUL([sum, POW(MUL(m), MONE)]));
+    try { rest = expandAll(rest); } catch (er) {}
+    return { m, rest };
+  }
+  function together(n) {
+    n = S(n);
+    const fl = l => l.flatMap(f => f.t === 'mul' ? f.a : [f]);
+    switch (n.t) {
+      case 'mul': { const p = n.a.map(together); return { nf: fl(p.flatMap(q => q.nf)), df: fl(p.flatMap(q => q.df)) }; }
+      case 'pow':
+        if (isInt(n.e) && (hasX(n.b) || hasY(n.b))) {
+          const k = Number(n.e.p), q = together(n.b), rep = (l, m) => { const o = []; for (let i = 0; i < m; i++) o.push(...l); return o; };
+          return k > 0 ? { nf: rep(q.nf, k), df: rep(q.df, k) } : { nf: rep(q.df, -k), df: rep(q.nf, -k) };
+        }
+        return { nf: [n], df: [] };
+      case 'add': {
+        const ps = n.a.map(together);
+        const common = [];
+        ps.forEach(q => { const cnt = new Map(); q.df.forEach(f => { const k = key(f); cnt.set(k, (cnt.get(k) || 0) + 1); const have = common.filter(g => key(g) === k).length; if (cnt.get(k) > have) common.push(f); }); });
+        const terms = ps.map(q => {
+          const rest = common.slice();
+          q.df.forEach(f => { const i = rest.findIndex(g => key(g) === key(f)); if (i >= 0) rest.splice(i, 1); });
+          return S(MUL(q.nf.concat(rest)));
+        });
+        let num = tryExpand(S(ADD(terms)));
+        const c = content(num);
+        return { nf: c.m.concat([c.rest]), df: common };
+      }
+      default: return { nf: [n], df: [] };
+    }
+  }
+  function cancelFrac(nf, df) {
+    nf = nf.slice(); df = df.slice();
+    for (let i = nf.length - 1; i >= 0; i--) { const j = df.findIndex(g => key(g) === key(nf[i])); if (j >= 0) { nf.splice(i, 1); df.splice(j, 1); } }
+    // одинаковые основания со степенями: x^a / x^b
+    const num = S(MUL(nf.length ? nf : [ONE])), den = S(MUL(df.length ? df : [ONE]));
+    return S(MUL([num, POW(den, MONE)]));
+  }
+  function implicit(L0, R0, x0, y0) {
+    let L = S(L0), Rr = S(R0);
+    const steps = [], yp = I('y') + '′';
+    steps.push({ cap: 'Уравнение. Здесь y — функция от x: y = y(x)', h: R(L) + ' = ' + R(Rr) });
+    // избавляемся от дробей
+    const fl = splitFrac(L), fr = splitFrac(Rr);
+    if (!isVal(fl.den, 1) || !isVal(fr.den, 1)) {
+      const L2 = tryExpand(S(MUL([fl.num, fr.den]))), R2 = tryExpand(S(MUL([fr.num, fl.den])));
+      steps.push({ cap: 'Сначала избавляемся от дроби: умножаем обе части на знаменатель' + (isVal(fr.den, 1) || isVal(fl.den, 1) ? '' : 'и'),
+        h: [wm(fl.num) + (isVal(fr.den, 1) ? '' : DOT + wv(fr.den)) + ' = ' + wm(fr.num) + (isVal(fl.den, 1) ? '' : DOT + wv(fl.den)), R(L2) + ' = ' + R(R2)],
+        note: 'так производная получится проще, без производной частного' });
+      L = L2; Rr = R2;
+    }
+    steps.push({ cap: 'Дифференцируем обе части по x. Правило: когда берём производную от выражения с y, домножаем на y′ — это производная сложной функции, ведь y = y(x)',
+      h: ['(' + R(L) + ')′ = (' + R(Rr) + ')′'] });
+    const termLines = side => (side.t === 'add' ? side.a : [side]).filter(t => hasX(t) || hasY(t)).map(t => {
+      const tx = dX(t), ty = dY(t);
+      let why = '';
+      if (hasX(t) && hasY(t)) why = ' <span class="hint">произведение/частное: x и y вместе</span>';
+      else if (hasY(t)) why = ' <span class="hint">есть y ⇒ ·y′</span>';
+      return '(' + R(t) + ')′ = ' + R(S(ADD([tx, MUL([ty, YP])]))) + why;
+    });
+    const tl = termLines(L), tr = termLines(Rr);
+    if (tl.length) steps.push({ cap: 'Левая часть по слагаемым', h: tl });
+    if (tr.length) steps.push({ cap: 'Правая часть по слагаемым', h: tr });
+    const Lx = dX(L), Ly = dY(L), Rx = dX(Rr), Ry = dY(Rr);
+    steps.push({ cap: 'Получили равенство', h: R(S(ADD([Lx, MUL([Ly, YP])]))) + ' = ' + R(S(ADD([Rx, MUL([Ry, YP])]))) });
+    const A = S(ADD([Ly, MUL([MONE, Ry])])), B = S(ADD([Rx, MUL([MONE, Lx])]));
+    if (isVal(A, 0)) throw new Error('y′ не выражается');
+    steps.push({ cap: 'Слагаемые с y′ — влево, без y′ — вправо (переносим со сменой знака)', h: R(S(ADD([MUL([Ly, YP]), MUL([MONE, Ry, YP])]))) + ' = ' + R(B) });
+    steps.push({ cap: 'Выносим y′ за скобку', h: yp + DOT + par(R(A)) + ' = ' + R(B) });
+    let res = S(MUL([B, POW(A, MONE)]));
+    steps.push({ cap: 'Делим на скобку', h: [yp + ' = ' + frac(R(B), R(A))] });
+    let nice = null;
+    try { const tb = together(B), ta = together(A); nice = cancelFrac(tb.nf.concat(ta.df), tb.df.concat(ta.nf)); } catch (er) { nice = null; }
+    if (nice && size(nice) < size(res) && Math.abs(evalNode(replaceKey(subs(nice, N(3, 7)), 'Y', N(5, 11)), 0) - evalNode(replaceKey(subs(res, N(3, 7)), 'Y', N(5, 11)), 0)) < 1e-9) {
+      steps.push({ cap: 'Упрощаем: приводим к общему знаменателю, сокращаем общие множители', h: yp + ' = ' + R(nice), ans: true });
+      res = nice;
+    } else { steps[steps.length - 1].h.push(yp + ' = ' + R(res)); steps[steps.length - 1].ans = true; }
+    const out = { yp: res, steps, A, B };
+    if (x0 && y0) {
+      const F = S(ADD([L, MUL([MONE, Rr])])), Fv = evalNode(atPt(F, x0, y0), 0);
+      const pt = '(' + R(S(x0)) + '; ' + R(S(y0)) + ')';
+      if (!isFinite(Fv) || Math.abs(Fv) > 1e-9) steps.push({ cap: 'Внимание', h: 'точка ' + pt + ' не лежит на кривой', note: 'проверь x₀ и y₀' });
+      const Av = atPt(A, x0, y0), Bv = atPt(B, x0, y0);
+      if (isVal(Av, 0)) { steps.push(...tangentLines(S(x0), S(y0), null)); out.k = null; }
+      else {
+        const k = S(MUL([Bv, POW(Av, MONE)]));
+        steps.push({ cap: 'Подставляем точку ' + pt, h: [yp + ' = ' + frac(R(Bv), R(Av)) + ' = ' + R(k)] });
+        steps.push(...tangentLines(S(x0), S(y0), k));
+        out.k = k;
+      }
+    }
+    return out;
+  }
+  function param(xt, yt, t0) {
+    xt = S(xt); yt = S(yt);
+    const dx = S(diff(xt)), dy = S(diff(yt));
+    if (isVal(dx, 0)) throw new Error('x′(t) = 0');
+    const yp = S(MUL([dy, POW(dx, MONE)]));
+    const dyp = S(diff(yp)); if (size(dyp) > 3000) throw new Error('Слишком громоздко');
+    const ypp = S(MUL([dyp, POW(dx, MONE)]));
+    const TT = h => h.replace(/<i>x<\/i>/g, '<i>t</i>');
+    const RT = n => TT(R(n));
+    const ch = n => { try { return chain(n).map(TT); } catch (e) { return [TT(P(n)), RT(S(diff(n)))]; } };
+    const xs = I('x') + '′<sub>' + I('t') + '</sub>', ys = I('y') + '′<sub>' + I('t') + '</sub>', yx = I('y') + '′<sub>' + I('x') + '</sub>', yxx = I('y') + '″<sub>' + I('xx') + '</sub>';
+    const steps = [];
+    steps.push({ cap: 'Формулы для параметрической функции', h: [yx + ' = ' + frac(ys, xs), yxx + ' = ' + frac('(' + yx + ')′<sub>' + I('t') + '</sub>', xs)],
+      note: 'обе производные по t, потом делим' });
+    steps.push({ cap: 'Производная x(t)', h: ch(xt).map((h, i) => (i === 0 ? xs + ' = ' : '= ') + h) });
+    steps.push({ cap: 'Производная y(t)', h: ch(yt).map((h, i) => (i === 0 ? ys + ' = ' : '= ') + h) });
+    steps.push({ cap: 'Первая производная', h: [yx + ' = ' + frac(RT(dy), RT(dx)), '= ' + RT(yp)], ans: true });
+    steps.push({ cap: 'Для второй производной сначала дифференцируем y′ₓ по t', h: ['(' + yx + ')′<sub>' + I('t') + '</sub> = ' + RT(dyp)] });
+    steps.push({ cap: 'Вторая производная: делим ещё раз на x′ₜ', h: [yxx + ' = ' + frac(RT(dyp), RT(dx)), '= ' + RT(ypp)] });
+    const out = { yp, ypp, dx, dy, steps };
+    if (t0) {
+      const x0 = S(subs(xt, t0)), y0 = S(subs(yt, t0)), dxv = S(subs(dx, t0)), dyv = S(subs(dy, t0));
+      steps.push({ cap: 'Точка при t = ' + R(S(t0)), h: [I('x') + '₀ = ' + R(x0) + ',&nbsp; ' + I('y') + '₀ = ' + R(y0), xs + ' = ' + R(dxv) + ',&nbsp; ' + ys + ' = ' + R(dyv)] });
+      if (isVal(dxv, 0)) { steps.push(...tangentLines(x0, y0, null)); out.k = null; }
+      else {
+        const k = S(MUL([dyv, POW(dxv, MONE)]));
+        steps.push({ cap: 'Угловой коэффициент касательной', h: yx + ' = ' + frac(R(dyv), R(dxv)) + ' = ' + R(k) });
+        steps.push(...tangentLines(x0, y0, k)); out.k = k;
+      }
+      out.x0 = x0; out.y0 = y0;
+    }
+    return out;
+  }
+  function tangentExplicit(f, x0) {
+    f = S(f); x0 = S(x0);
+    const y0 = S(subs(f, x0)), d = S(diff(f)), k = S(subs(d, x0));
+    if (!isFinite(evalNode(y0, 0)) || !isFinite(evalNode(k, 0))) throw new Error('Не определено в x₀');
+    const steps = [
+      { cap: 'Значение функции в точке', h: I('y') + '₀ = ' + I('f') + '(' + R(x0) + ') = ' + R(y0) },
+      { cap: 'Производная в точке', h: [I('f') + '′(' + I('x') + ') = ' + R(d), I('f') + '′(' + R(x0) + ') = ' + R(k)] }
+    ].concat(tangentLines(x0, y0, k));
+    return { y0, k, steps };
+  }
+
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff,
+    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff, implicit, param, tangentExplicit, hasY,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;

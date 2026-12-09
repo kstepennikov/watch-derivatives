@@ -223,3 +223,9 @@ body.bare #menuView { min-height: 100vh; padding: 4px 4px 14px; }
 /* ---- v10: подробные шаги ---- */
 .step .fx-line + .fx-line { border-top: 1px dashed #2c2c2e; }
 .fx-line .hint { color: #ffd60a; font-size: 10px; }
+
+/* ---- v11: неявная, параметрическая ---- */
+.mbtn { min-height: 31px; }
+.mbtn:nth-of-type(5) { animation-delay: .2s; } .mbtn:nth-of-type(6) { animation-delay: .25s; }
+.key.var { font-family: Georgia, "Times New Roman", serif; font-style: italic; color: #ffd60a; }
+.mi.lim { white-space: nowrap; font-size: 10px; letter-spacing: -.3px; }
