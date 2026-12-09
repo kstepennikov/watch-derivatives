@@ -2356,10 +2356,10 @@
     out.push(polyNode(q));
     return out;
   }
-  function niceFrac(n) {
+  function niceFrac(n, noFactor) {
     let tg; try { tg = together(n); } catch (e) { return { h: R(n), node: n }; }
     let nf = tg.nf.slice(), df = tg.df.slice();
-    nf = nf.flatMap(factorPoly); df = df.flatMap(factorPoly);
+    if (!noFactor) { nf = nf.flatMap(factorPoly); df = df.flatMap(factorPoly); }
     for (let i = nf.length - 1; i >= 0; i--) { const j = df.findIndex(g => !isNum(S(g)) && key(S(g)) === key(S(nf[i]))); if (j >= 0) { nf.splice(i, 1); df.splice(j, 1); } }
     let a = factorsH(nf), b = factorsH(df);
     const C = ndiv(a.coef, b.coef), neg = rc(C, ZERO) < 0, Cp = neg ? -C.p : C.p;
@@ -2536,15 +2536,38 @@
     if (D.segs[D.segs.length - 1].ok) sides.push(1);
     const infs = sides.map(sg => ({ sg, r: atInf(f, sg) }));
     const sameBoth = infs.length === 2 && ['k', 'b'].every(q => limH(infs[0].r[q]) === limH(infs[1].r[q])) && !!(infs[0].r.k && infs[0].r.k.val);
-    infs.forEach(({ sg, r }) => oLines.push('lim<sub>' + Xh + '→' + (sg > 0 ? '+∞' : '−∞') + '</sub> ' + Y + ' = ' + limH(r.lim)));
+    const fH = R(f), fP = f.t === 'add' ? par(fH) : fH;
+    const leadOf = (g, sg) => {
+      try {
+        srFrac = false; dcache.clear();
+        const gg = S(toExp(S(subs(g, sg > 0 ? POW(X, MONE) : MUL([MONE, POW(X, MONE)])))));
+        const t0 = serLead(gg, 10).terms[0]; if (!isInt(t0.e) && sg < 0) return null;
+        if (!isFinite(evalNode(t0.c, 0))) return null;
+        return S(MUL([t0.c, POW(MUL([N(sg), X]), nneg(t0.e))]));
+      } catch (e) { return null; }
+    };
+    const limLine = (lhs, xa, g, sg, L, prev) => {
+      const gh = niceFrac(g, true).h, ld = leadOf(g, sg);
+      const out = gh === prev ? [] : [lhs + 'lim<sub>' + xa + '</sub> ' + gh + ' = ' + limH(L)];
+      if (ld && R(ld) !== gh && !(L && L.val && key(S(ld)) === key(S(L.val)))) out.push('<span class="hint">(оставляем старшие степени: ' + gh + ' ≈ ' + R(ld) + ' → ' + limH(L) + ')</span>');
+      return out;
+    };
+    oLines.push('здесь ' + Y + ' — сама функция: ' + Y + ' = ' + fH);
+    infs.forEach(({ sg, r }) => oLines.push(...limLine('', Xh + '→' + (sg > 0 ? '+∞' : '−∞'), f, sg, r.lim)));
     (sameBoth ? [infs[1]] : infs).forEach(({ sg, r }) => {
       const to = sameBoth ? '±∞' : sg > 0 ? '+∞' : '−∞', xa = Xh + '→' + to;
       const k = r.k, b = r.b;
-      oLines.push(I('k') + ' = lim<sub>' + xa + '</sub> ' + frac(Y, Xh) + ' = ' + limH(k));
+      const kg = S(MUL([f, POW(X, MONE)])), same = niceFrac(kg, true).h === frac(fH, Xh);
+      oLines.push(I('k') + ' = lim<sub>' + xa + '</sub> ' + frac(Y, Xh) + ' = lim<sub>' + xa + '</sub> ' + frac(fH, Xh) + (same ? ' = ' + limH(k) : ''));
+      oLines.push(...limLine('= ', xa, kg, sg, k, same ? niceFrac(kg, true).h : null));
       if (k && k.val) {
         const kn = k.val, kneg = splitSign(kn).neg, ka = kneg ? S(MUL([MONE, kn])) : kn;
-        const bx = isVal(kn, 0) ? Y : '(' + Y + OP(kneg ? '+' : '−') + (isVal(ka, 1) ? '' : wv(ka)) + Xh + ')';
-        oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> ' + bx + ' = ' + limH(b));
+        const kx = OP(kneg ? '+' : '−') + (isVal(ka, 1) ? '' : wv(ka)) + Xh;
+        if (isVal(kn, 0)) oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> ' + Y + ' = ' + limH(b) + ' (уже посчитали выше)');
+        else {
+          oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> (' + Y + kx + ') = lim<sub>' + xa + '</sub> (' + fH + kx + ')');
+          oLines.push(...limLine('= ', xa, S(ADD([f, MUL([MONE, kn, X])])), sg, b));
+        }
         if (b && b.val) {
           const line = S(ADD([MUL([kn, X]), b.val]));
           oLines.push('⇒ ' + Y + ' = ' + R(line) + ' — ' + (isVal(kn, 0) ? 'горизонтальная' : 'наклонная') + ' асимптота при ' + xa);
@@ -2553,7 +2576,7 @@
       } else oLines.push('⇒ ' + I('k') + ' бесконечен: наклонной асимптоты при ' + xa + ' нет');
     });
     if (!sides.length) oLines.push(I('D') + '(' + Y + ') ограничена — на ±∞ не исследуем');
-    steps.push({ cap: '5. Поведение на ±∞, асимптоты ' + Y + ' = ' + I('kx') + ' + ' + I('b'), h: oLines, note: 'если ' + I('k') + ' = 0 — асимптота горизонтальная ' + Y + ' = ' + I('b') });
+    steps.push({ cap: '5. Поведение на ±∞, асимптоты ' + Y + ' = ' + I('kx') + ' + ' + I('b'), h: oLines, note: 'асимптота ' + Y + ' = ' + I('kx') + ' + ' + I('b') + ' есть, если оба предела ' + I('k') + ' и ' + I('b') + ' конечны; если ' + I('k') + ' = 0 — она горизонтальная ' + Y + ' = ' + I('b') });
     // 6. первая производная
     const d1raw = S(diff(f)); if (size(d1raw) > 2500) throw new Error('Производная слишком громоздкая');
     const d1 = niceFrac(d1raw);
