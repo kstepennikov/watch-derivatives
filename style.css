@@ -219,3 +219,7 @@ body.bare #menuView { min-height: 100vh; padding: 4px 4px 14px; }
 #histBtn { position: absolute; left: 3px; bottom: 2px; border: 0; background: none; color: #8e8e93; font: 600 11px/1 -apple-system, system-ui, sans-serif; padding: 1px 3px; cursor: pointer; z-index: 1; }
 .step .cap.note2 { color: #ffd60a; font-size: 10px; margin-top: 3px; }
 .step .cap .frac { font-size: .95em; }
+
+/* ---- v10: подробные шаги ---- */
+.step .fx-line + .fx-line { border-top: 1px dashed #2c2c2e; }
+.fx-line .hint { color: #ffd60a; font-size: 10px; }

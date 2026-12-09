@@ -1422,61 +1422,220 @@
       steps.push({ cap: 'До какого порядка раскладывать', h: 'знаменатель ~ ' + R(dl) + ' ⇒ числитель раскладываем до ' + R(S(POW(V, lead(sD)))) + ' включительно',
         note: 'всё более мелкое после деления даст 0' });
     }
-    // разложения блоков (те, что реально использовались при подсчёте)
-    REC = new Map();
-    try { serLead(gE); if (den) { serLead(S(toExp(den))); } } catch (er) {}
-    const rec = REC; REC = null;
-    const seen = new Set(), bl = [];
-    blocks(gE, []).forEach(b => { const k = key(b); if (!seen.has(k)) { seen.add(k); bl.push(b); } });
-    bl.slice(0, 8).forEach(b => {
-      const r = rec.get(key(b)); if (!r) return;
-      const sb = r.s;
-      if (!sb.terms.length || (sb.O === null && sb.terms.length === 1)) return;      // одночлен — раскладывать нечего
-      if (b.t === 'pow' && !hasX(b.e) && (b.b.t === 'var' || (b.b.t === 'pow' && b.b.b.t === 'var' && !hasX(b.b.e)))) return;
-      const lim0 = rmin(sb.O, r.K);
-      const shown = SR(sb.terms.filter(t => lim0 === null || rc(t.e, lim0) < 0).slice(0, 5), null);
-      if (shown.terms.length < 2) return;
-      const upto = shown.terms[shown.terms.length - 1].e;
-      let uNode = null;
-      try {
-        if (b.t === 'pow' && !hasX(b.e) && isNum(S(b.e)) && !isInt(S(b.e))) {     // выносим c·tᵛ из-под корня
-          const sbase = serLead(b.b), c0 = sbase.terms[0].c, v0 = sbase.terms[0].e;
-          if (!(isVal(c0, 1) && isVal(v0, 0))) {
-            const al = S(b.e);
-            let Wn = S(MUL([b.b, POW(MUL([c0, POW(X, v0)]), MONE)]));
-            try { Wn = expandAll(Wn); } catch (er) {}
-            const fac = S(MUL([POW(c0, al), POW(X, nmul(al, v0))]));
-            steps.push({ cap: 'Выносим главное, чтобы внутри стало «1 + малое»', h: R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(R(W(Wn))) + '<sup>' + R(al) + '</sup>' });
-            uNode = S(ADD([Wn, MONE]));
-          }
-        }
-      } catch (er) {}
-      let cap = 'Разложение', note = '';
-      if (b.t === 'pow') {
-        const al = S(b.e);
-        if (uNode === null) { try { uNode = expandAll(S(ADD([b.b, MONE]))); } catch (er) { uNode = S(ADD([b.b, MONE])); } }
-        if (isNum(al)) cap = 'По формуле ' + FORMULA.pow + ',&nbsp; α = ' + R(al) + ',&nbsp; <i>u</i> = ' + R(W(uNode));
-      } else if (b.t === 'fn' && FORMULA[b.f]) {
-        let u = b.u;
-        if (b.f === 'ln') { try { u = expandAll(S(ADD([b.u, MONE]))); } catch (er) { u = S(ADD([b.u, MONE])); } }
-        cap = 'По формуле ' + FORMULA[b.f] + (u.t === 'var' ? '' : ',&nbsp; <i>u</i> = ' + R(W(u)));
-        if (blocks(b.u, []).length) {
-          const ri = rec.get(key(b.u));
-          note = ri ? 'внутреннюю функцию тоже раскладываем: ' + R(W(b.u)) + ' = ' + srHTML(SR(ri.s.terms.filter(t => rc(t.e, upto) <= 0).slice(0, 4), null), V, upto) +
-            ' — с той же точностью, иначе потеряются члены' : '';
-        }
+    // ---------- подробные шаги ----------
+    const cut = (sr, up, noO) => srHTML(SR(sr.terms.filter(t => rc(t.e, up) <= 0), null), V, up, noO);
+    const serUp = (n, up) => ser(S(toExp(n)), nadd(up, ONE));
+    const pwH = ee => isVal(ee, 0) ? 'свободный член' : 'при ' + R(S(POW(V, ee)));
+    const leadOf = n => { try { return lead(serLead(S(toExp(n)))); } catch (er) { return ZERO; } };
+    const plus1 = u => { const sp = splitSign(u); return '1' + OP(sp.neg ? '−' : '+') + (sp.body.t === 'add' ? par(R(sp.body)) : R(sp.body)); };
+    const sumH = cs => signed(cs.map(cc => { const sp = splitSign(cc); return { neg: sp.neg, h: sp.body.t === 'add' ? par(R(sp.body)) : R(sp.body) }; }));
+    // сколько точности нужно каждому блоку
+    const need = new Map(), order = [];
+    function assign(n, up, mp, od) {
+      mp = mp || need; od = od || order;
+      if (!hasX(n)) return;
+      const isBlock = n.t === 'fn' || (n.t === 'pow' && (hasX(n.e) || !isInt(S(n.e))));
+      if (isBlock) {
+        if (n.t === 'pow' && !hasX(n.e) && (n.b.t === 'var' || (n.b.t === 'pow' && n.b.b.t === 'var'))) return;
+        const k = key(n), o = mp.get(k);
+        if (!o) { mp.set(k, { n, up }); od.push(k); } else if (rc(up, o.up) > 0) o.up = up;
+        return;
       }
-      steps.push({ cap, h: R(W(b)) + ' = ' + srHTML(shown, V, upto), note });
-    });
+      if (n.t === 'add') n.a.forEach(c => assign(c, up, mp, od));
+      else if (n.t === 'mul') {
+        const ls = n.a.map(leadOf), tot = ls.reduce((p, q) => nadd(p, q), ZERO);
+        n.a.forEach((c, i) => assign(c, nadd(up, nneg(nadd(tot, nneg(ls[i])))), mp, od));
+      } else if (n.t === 'pow' && isInt(S(n.e))) {
+        const d = leadOf(n.b); assign(n.b, nadd(up, nneg(nmul(nadd(S(n.e), MONE), d))), mp, od);
+      }
+    }
+    let depth = 0;
+    function detailBlock(b, up) {
+      if (rc(up, leadOf(b)) < 0) return;
+      const before = steps.length;
+      try {
+        if (b.t === 'pow' && hasX(b.e)) {
+          const ex = S(toExp(b));
+          steps.push({ cap: 'Показательно-степенная: u<sup>v</sup> = e<sup>v·ln u</sup>', h: R(W(b)) + ' = ' + R(W(ex)) });
+          detailFn(ex, up);
+        } else if (b.t === 'pow') detailPow(b, up); else detailFn(b, up);
+      } catch (er) {
+        steps.length = before;
+        try { steps.push({ cap: 'Разложение', h: R(W(b)) + ' = ' + cut(serUp(b, up), up) }); } catch (er2) {}
+      }
+    }
+    function detailInner(arg, up) {          // разложить то, что стоит внутри (сначала внутренние функции)
+      if (depth > 2 || !blocks(arg, []).length) return;
+      depth++;
+      const mp = new Map(), od = [];
+      assign(arg, up, mp, od);
+      od.slice(0, 4).forEach(k => detailBlock(mp.get(k).n, mp.get(k).up));
+      depth--;
+    }
+    // коэффициенты (1+u)^α
+    function binomLines(al, kmax) {
+      const out = []; let c = ONE, fac = ONE, txt = 'α';
+      for (let k = 1; k <= kmax; k++) {
+        c = nmul(c, nadd(al, N(-(k - 1))));
+        if (k > 1) txt += '(α − ' + (k - 1) + ')';
+        const kf = N(fact(k)), val = ndiv(c, kf);
+        const parts = []; for (let j = 0; j < k; j++) parts.push(wv(nadd(al, N(-j))));
+        out.push((k === 1 ? 'α' : frac(txt, k + '!')) + ' = ' + (k === 1 ? R(al) : frac(parts.join(DOT), String(fact(k))) + ' = ' + R(val)));
+      }
+      return out;
+    }
+    function detailPow(b, up) {
+      const al = S(b.e); if (!isNum(al)) throw new Error('x');
+      const sb = serLead(b.b), c0 = sb.terms[0].c, v0 = sb.terms[0].e;
+      const lead0 = S(MUL([c0, POW(X, v0)]));
+      let u = S(ADD([MUL([b.b, POW(lead0, MONE)]), MONE])); try { u = expandAll(u); } catch (er) {}
+      const fac = S(MUL([POW(c0, al), POW(X, nmul(al, v0))]));
+      const one = isVal(c0, 1) && isVal(v0, 0);
+      const alH = '<sup>' + R(al) + '</sup>';
+      if (!one) {
+        steps.push({ cap: 'Выносим главный член основания, чтобы в скобке было «1 + малое»', h: [R(W(b.b)) + ' = ' + wm(W(lead0)) + DOT + par(plus1(W(u))),
+          R(W(b)) + ' = ' + par(R(W(lead0))) + alH + DOT + par(plus1(W(u))) + alH,
+          '= ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(plus1(W(u))) + alH],
+          note: isNum(c0) && !isVal(c0, 1) ? R(c0) + alH + ' = ' + R(S(POW(c0, al))) : '' });
+      }
+      const relUp = nadd(up, nneg(nmul(al, v0)));            // до какой степени нужна скобка (1+u)^α
+      const su = serUp(u, relUp), vu = lead(su);
+      if (vu === null || rc(vu, ZERO) <= 0) throw new Error('x');
+      let kmax = 0; while (kmax < 6 && rc(nmul(N(kmax + 1), vu), relUp) <= 0) kmax++;
+      if (kmax < 1) kmax = 1;
+      steps.push({ cap: 'Формула: ' + FORMULA.pow + ',&nbsp; здесь α = ' + R(al) + ',&nbsp; <i>u</i> = ' + R(W(u)), h: binomLines(al, kmax),
+        note: 'берём члены до ' + R(S(POW(V, relUp))) + ': более высокие степени u дают o(…)' });
+      // подстановка
+      let cf = ONE; const pieces = ['1'];
+      for (let k = 1; k <= kmax; k++) {
+        cf = nmul(cf, ndiv(nadd(al, N(-(k - 1))), N(k)));
+        const sp = splitSign(cf);
+        pieces.push(OP(sp.neg ? '−' : '+') + (isVal(sp.body, 1) ? '' : R(sp.body) + DOT) + par(R(W(u))) + (k > 1 ? '<sup>' + k + '</sup>' : ''));
+      }
+      const inner = serUp(S(POW(ADD([ONE, u]), al)), relUp);
+      const res = serUp(b, up);
+      const hs = [par(plus1(W(u))) + alH + ' = ' + pieces.join('') + OP('+') + '<i>o</i>' + par(R(S(POW(V, relUp)))), '= ' + cut(inner, relUp)];
+      if (!one) hs.push(R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(cut(inner, relUp)) + ' = ' + cut(res, up));
+      steps.push({ cap: 'Подставляем и упрощаем каждое слагаемое' + (!one ? ', потом умножаем на ' + R(W(fac)) : ''), h: hs });
+    }
+    function detailFn(b, up) {
+      let f = b.f, arg = b.u, g = f, u = arg, preH = '', u0 = ZERO;
+      const sa = serUp(arg, up);
+      if (sa.terms.length && rc(sa.terms[0].e, ZERO) === 0) u0 = sa.terms[0].c;
+      if (f === 'ln') {
+        g = 'ln1';
+        if (isVal(u0, 1)) u = S(ADD([arg, MONE]));
+        else { u = S(MUL([ADD([arg, nneg(u0)]), POW(u0, MONE)])); preH = 'ln ' + R(W(arg)) + ' = ln ' + R(u0) + ' + ln' + par('1 + …'); }
+        try { u = expandAll(u); } catch (er) {}
+      } else if (f === 'exp' && !zc(u0)) {
+        u = S(ADD([arg, MUL([MONE, u0])])); try { u = expandAll(u); } catch (er) {}
+        preH = R(W(b)) + ' = ' + R(S(FN('exp', u0))) + DOT + '<i>e</i><sup><i>u</i></sup>';
+      } else if (!zc(u0)) throw new Error('x');
+      if (!FORMULA[f === 'ln' ? 'ln' : f]) throw new Error('x');
+      if (blocks(arg, []).length) {
+        detailInner(arg, up);
+        if (!(arg.t === 'fn' || arg.t === 'pow')) { let mid = null; try { mid = termDetail(arg, up); } catch (er) {} steps.push({ cap: 'Аргумент', h: R(W(arg)) + ' = ' + (mid ? mid + ' = ' : '') + cut(sa, up) }); }
+      }
+      const su = serUp(u, up), vu = lead(su);
+      if (f === 'exp' && !zc(u0) && !su.terms.some(t => rc(t.e, up) <= 0)) {
+        steps.push({ cap: 'Показатель стремится к числу', h: R(W(arg)) + ' → ' + R(u0) + ' ⇒ ' + R(W(b)) + ' → ' + R(S(FN('exp', u0))) });
+        return;
+      }
+      if (vu === null || rc(vu, ZERO) <= 0) throw new Error('x');
+      let kmax = 0; while (kmax < 8 && rc(nmul(N(kmax + 1), vu), up) <= 0) kmax++;
+      const co = k => g === 'ln1' ? mac('ln1', k) : mac(f, k);
+      if ([...Array(kmax + 1).keys()].some(k => co(k) === undefined || co(k) === null)) throw new Error('x');
+      const uH = R(W(u));
+      steps.push({ cap: 'Формула: ' + FORMULA[f === 'ln' ? 'ln' : f], h: (preH ? preH + ',&nbsp; ' : '') + '<i>u</i> = ' + uH,
+        note: 'нужна точность до ' + R(S(POW(V, up))) + ' ⇒ берём степени u до u<sup>' + kmax + '</sup> (u ~ ' + R(S(POW(V, vu))) + ')' });
+      const monoU = su.terms.length === 1 && su.O === null;
+      const hs = [];
+      const powS = [srConst(ONE)];
+      for (let k = 1; k <= kmax; k++) powS.push(srTrunc(srMul(powS[k - 1], su), nadd(up, ONE)));
+      if (!monoU) {
+        hs.push('<i>u</i> = ' + cut(su, up));
+        for (let k = 2; k <= kmax; k++) if (!zc(co(k))) hs.push('<i>u</i><sup>' + k + '</sup> = ' + cut(powS[k], up));
+        if (blocks(arg, []).length) hs.push('<span class="hint">u берём с той же точностью, что нужна в ответе, — иначе потеряются члены</span>');
+      }
+      const pieces = [];
+      for (let k = 0; k <= kmax; k++) {
+        const a = co(k); if (zc(a)) continue;
+        const sp = splitSign(a); const body = k === 0 ? R(sp.body) : (isVal(sp.body, 1) ? '' : R(sp.body) + DOT) + par(monoU ? uH : cut(powS[k], up, true)) + (monoU && k > 1 ? '<sup>' + k + '</sup>' : '');
+        pieces.push({ neg: sp.neg, h: body });
+      }
+      const lhs = preH ? (f === 'ln' ? 'ln' + par('1 + <i>u</i>') : '<i>e</i><sup><i>u</i></sup>') : R(W(b));
+      hs.push(lhs + ' = ' + signed(pieces) + OP('+') + '<i>o</i>' + par(R(S(POW(V, up)))));
+      const res = serUp(b, up);
+      hs.push(R(W(b)) + ' = ' + cut(res, up));
+      steps.push({ cap: 'Подставляем ' + (monoU ? '' : 'степени u ') + 'и приводим подобные', h: hs });
+    }
+    const isMonoN = t => (t.t === 'pow' && !hasX(t.e) && (t.b.t === 'var' || (t.b.t === 'pow' && t.b.b.t === 'var'))) || !blocks(t, []).length && t.t !== 'add' && (() => { try { const st = serUp(t, ZERO); return st.terms.length <= 1; } catch (er) { return false; } })();
+    function termDetail(t, up) {           // t = множитель·множитель…: показать, как перемножаются разложения
+      const fs = t.t === 'mul' ? t.a : [t];
+      if (!fs.some(f => blocks(f, []).length)) return null;
+      const ls = fs.map(leadOf), tot = ls.reduce((p, q) => nadd(p, q), ZERO);
+      const parts = fs.map((f, i) => {
+        const upi = nadd(up, nneg(nadd(tot, nneg(ls[i]))));
+        if (isVal(f, -1)) return '−';
+        if (!blocks(f, []).length) return isNum(f) ? R(f) : wm(W(f));
+        if (f.t === 'pow' && isInt(S(f.e)) && rc(S(f.e), ONE) > 0) {
+          const nn = S(f.e), d = leadOf(f.b), upb = nadd(upi, nneg(nmul(nadd(nn, MONE), d)));
+          return par(cut(serUp(f.b, upb), upb)) + '<sup>' + R(nn) + '</sup>';
+        }
+        return par(cut(serUp(f, upi), upi));
+      });
+      if (parts.length === 1 && !(fs[0].t === 'pow' && isInt(S(fs[0].e)))) return null;
+      return parts.join(DOT).replace('−' + DOT, '−');
+    }
+    function detailCombine(n, up, label) {
+      const sn = serUp(n, up);
+      if (n.t === 'add') {
+        const per = n.a.map(t => ({ t, s: serUp(t, up) }));
+        per.forEach(({ t, s: st }) => {
+          if (!hasX(t) || need.has(key(t))) return;
+          if (st.O === null && st.terms.length <= 1) return;
+          if (!st.terms.some(tt => rc(tt.e, up) <= 0)) return;
+          if (isMonoN(t)) return;
+          if (t.t === 'mul' && t.a.length === 2 && isVal(t.a[0], -1) && need.has(key(t.a[1]))) return;      // −(блок): уже разложен
+          let mid = null; try { mid = termDetail(t, up); } catch (er) { mid = null; }
+          steps.push({ cap: mid ? 'Слагаемое: подставляем разложения и перемножаем' : 'Слагаемое', h: R(W(t)) + ' = ' + (mid ? mid + ' = ' : '') + cut(st, up) });
+        });
+        const ex = []; per.forEach(p => p.s.terms.forEach(tt => { if (rc(tt.e, up) <= 0 && !ex.some(q => rc(q, tt.e) === 0)) ex.push(tt.e); }));
+        ex.sort(rc);
+        let multi = false;
+        const lines = ex.map(ee => {
+          const cs = per.map(p => { const tt = p.s.terms.find(q => rc(q.e, ee) === 0); return tt ? tt.c : null; }).filter(Boolean);
+          if (cs.length > 1) multi = true;
+          const tot = S(ADD(cs));
+          return pwH(ee) + ': ' + (cs.length > 1 ? sumH(cs) + ' = ' : '') + R(tot) + (zc(tot) ? ' <span class="hint">сократилось</span>' : '');
+        });
+        if (lines.length && multi) steps.push({ cap: label + ': складываем коэффициенты при одинаковых степенях', h: lines });
+      } else if (n.t === 'mul') {
+        const ls = n.a.map(leadOf), tot = ls.reduce((p, q) => nadd(p, q), ZERO);
+        n.a.forEach((c, i) => { if (c.t === 'add') detailCombine(c, nadd(up, nneg(nadd(tot, nneg(ls[i])))), 'Скобка'); });
+        if (n.a.length > 1) steps.push({ cap: 'Перемножаем', h: n.a.map(c => {
+          if (isMonoN(c)) return wm(W(c));
+          const upc = nadd(up, nneg(nadd(tot, nneg(leadOf(c))))); return par(cut(serUp(c, upc), upc)); }).join(DOT) + ' = ' + cut(sn, up) });
+        return sn;
+      }
+      steps.push({ cap: label + ' — итог', h: cut(sn, up), note: cancelled(n, sn) ? 'младшие степени сократились — поэтому нужен Тейлор, а не просто эквивалентности' : '' });
+      return sn;
+    }
+    // --- запуск ---
+    if (den && sN && sD) { assign(num, sN.terms[0].e); assign(den, sD.terms[0].e); }
+    else assign(gE, e);
+    order.slice(0, 8).forEach(k => { const o = need.get(k); detailBlock(o.n, o.up); });
     if (den && sN && sD) {
-      const cN = cancelled(num, sN);
-      steps.push({ cap: 'Числитель: подставляем разложения, приводим подобные', h: srHTML(sN, V, sN.terms[0].e),
-        note: cN ? 'младшие степени сократились — поэтому и нужен был Тейлор, а не просто эквивалентности' : '' });
-      steps.push({ cap: 'Знаменатель', h: srHTML(sD, V, sD.terms[0].e) });
-      steps.push({ cap: 'Делим главные члены (o(…) при делении → 0)', h: frac(R(srLeadNode(sN, V)), R(srLeadNode(sD, V))) + ' = ' + R(srLeadNode(s, V)) });
+      detailCombine(num, sN.terms[0].e, 'Числитель');
+      if (!isMonoN(den)) detailCombine(den, sD.terms[0].e, 'Знаменатель');
+      else steps.push({ cap: 'Знаменатель', h: R(W(den)) });
+      const vD = sD.terms[0].e, dv = S(POW(V, vD));
+      const nN = srScale(SR(sN.terms.filter(t => rc(t.e, sN.terms[0].e) <= 0), null), ONE, nneg(vD));
+      const nD = srScale(SR(sD.terms.slice(0, 1), null), ONE, nneg(vD));
+      steps.push({ cap: 'Делим числитель и знаменатель на ' + R(dv) + ' (o(…) превращается в o(…) поменьше и в пределе → 0)',
+        h: [frac(cut(sN, sN.terms[0].e), cut(sD, vD)) + ' = ' + frac(srHTML(nN, V, nadd(sN.terms[0].e, nneg(vD))), srHTML(nD, V, ZERO))] });
     } else {
-      const cG = cancelled(g, s);
-      steps.push({ cap: 'Подставляем разложения в выражение', h: srHTML(s, V, e), note: cG ? 'большие слагаемые сократились, остался главный член' : '' });
+      detailCombine(gE, e, 'Всё выражение');
     }
     const vH = V === X ? '<i>x</i>' : '<i>t</i>';
     let fin;

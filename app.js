@@ -416,7 +416,8 @@
     if (r.sub) card('замена', r.sub, { delay: 0.16, color: '#8e8e93', cls: 'check' });
   }
   function stepBoxes(list) {
-    return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div><div class="fx-line">' + s.h + '</div>' +
+    return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
+      (Array.isArray(s.h) ? s.h : [s.h]).map(h => '<div class="fx-line">' + h + '</div>').join('') +
       (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
