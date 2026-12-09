@@ -2415,6 +2415,15 @@
     const vv = wrap && !(pn && (pn.t === 'const' || (isNum(pn) && pn.p >= 0n && pn.q === 1n))) ? par(v) : v;
     return R(f).replace(/(\d)?<i>x<\/i>/g, (m, d) => (d ? d + DOT : '') + vv);
   }
+  function niceTest(a, b) {                    // «удобное» число внутри (a; b)
+    if (!isFinite(a) && !isFinite(b)) return 1;
+    if (!isFinite(a)) return Math.floor(b) - 1;
+    if (!isFinite(b)) return Math.ceil(a) + 1;
+    const lo = Math.floor(a) + 1, hi = Math.ceil(b) - 1;
+    if (lo <= hi) { const m = (a + b) / 2; let best = lo; for (let k = lo; k <= hi; k++) if (Math.abs(k - m) < Math.abs(best - m)) best = k; return best; }
+    for (const d of [2, 4, 10, 100]) { const k = Math.floor(a * d) + 1; if (k / d < b) return k / d; }
+    return (a + b) / 2;
+  }
   function investigate(f0) {
     const f = S(normRoots(S(f0))), steps = [];
     if (!hasX(f)) throw new Error('Нужна функция от x');
@@ -2475,17 +2484,31 @@
     steps.push({ cap: '2. Чётность', h: pLines, note: /sin|cos|tan|cot/.test(key(f)) ? null : 'функция не периодическая' });
     // 3. нули и знаки
     const zLines = [], special = [];
-    if (inD(D, 0)) { const q = valAt(f, mkPt(ZERO)); zLines.push('с O' + Y + ': ' + Y + '(0) = ' + valH(q) + ' ⇒ (0; ' + (q.node ? R(q.node) : fmtN(q.v, 3)) + ')'); special.push({ x: 0, y: q.v, t: 'y0' }); }
-    else zLines.push('с O' + Y + ': 0 ∉ ' + I('D') + ' — не пересекает');
+    zLines.push('<b>с осью O' + Y + '</b> (там ' + Xh + ' = 0):');
+    if (inD(D, 0)) { const p0 = mkPt(ZERO), q = valAt(f, p0); zLines.push(Y + '(0) = ' + subsH(f, p0) + ' = ' + valH(q) + ' ⇒ точка (0; ' + (q.node ? R(q.node) : fmtN(q.v, 3)) + ')'); special.push({ x: 0, y: q.v, t: 'y0' }); }
+    else zLines.push('0 ∉ ' + I('D') + ' ⇒ ось O' + Y + ' не пересекает');
     const sf = signChart(f, D);
     const zs = sf.zp;
     PTMAP = uniqPts(PTMAP.concat(zs));
-    zLines.push('с O' + Xh + ': ' + Y + ' = 0 ⇒ ' + (zs.length ? zs.map(p => Xh + ' = ' + ptH(p)).join(', ') : 'корней нет'));
+    zLines.push('<b>с осью O' + Xh + '</b> (там ' + Y + ' = 0):');
+    const nfr = niceFrac(f), hasDen = nfr.df && nfr.df.some(g => !isNum(S(g)));
+    if (hasDen) {
+      const numH = R(S(MUL(nfr.nf.length ? nfr.nf : [ONE])));
+      zLines.push('дробь = 0, когда числитель = 0 (а знаменатель ≠ 0):');
+      zLines.push(numH + ' = 0 ⇒ ' + (zs.length ? zs.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
+    } else zLines.push(R(f) + ' = 0 ⇒ ' + (zs.length ? zs.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
+    if (zs.length) zLines.push('⇒ точки ' + zs.map(p => '(' + ptHn(p) + '; 0)').join(', '));
     zs.forEach(p => special.push({ x: p.v, y: 0, t: 'zero' }));
+    zLines.push('<b>знаки</b>: отмечаем на прямой нули и выколотые точки, в каждом интервале берём любое число и смотрим знак ' + Y + ':');
     zLines.push(signLine(sf));
+    sf.segs.forEach(sg => {
+      if (!sg.ok) return;
+      const t = niceTest(sg.a, sg.b), tp = mkPt(recog(t) || N(0), t), q = valAt(f, tp);
+      zLines.push(ivH(sg) + ': ' + Y + '(' + ptHn(tp) + ') = ' + (q.node ? R(q.node) + (isNum(q.node) ? '' : ' ≈ ' + fmtN(q.v, 3)) : '≈ ' + fmtN(q.v, 3)) + (sg.s > 0 ? ' &gt; 0 ⇒ +' : ' &lt; 0 ⇒ −'));
+    });
     const plus = sf.segs.filter(s => s.ok && s.s > 0).map(ivH), minus = sf.segs.filter(s => s.ok && s.s < 0).map(ivH);
-    if (plus.length) zLines.push(Y + ' &gt; 0 при ' + Xh + ' ∈ ' + plus.join(' ∪ '));
-    if (minus.length) zLines.push(Y + ' &lt; 0 при ' + Xh + ' ∈ ' + minus.join(' ∪ '));
+    if (plus.length) zLines.push(Y + ' &gt; 0 (график выше O' + Xh + ') при ' + Xh + ' ∈ ' + plus.join(' ∪ '));
+    if (minus.length) zLines.push(Y + ' &lt; 0 (график ниже O' + Xh + ') при ' + Xh + ' ∈ ' + minus.join(' ∪ '));
     steps.push({ cap: '3. Пересечение с осями и знаки', h: zLines, note: sf.num ? 'корни найдены численно' : null });
     // 4. разрывы и вертикальные асимптоты
     const vLines = [], VA = [];
@@ -2541,7 +2564,7 @@
     if (d1.h !== R(d1raw)) mLines.push(Y + '′ = ' + d1.h);
     const crit = s1.P.filter((p, i) => s1.kind[i] === 'zero' || s1.kind[i] === 'und');
     const czero = crit.filter((p) => s1.kind[s1.P.indexOf(p)] === 'zero'), cund = crit.filter(p => s1.kind[s1.P.indexOf(p)] === 'und');
-    mLines.push(Y + '′ = 0 ⇒ ' + (czero.length ? czero.map(p => Xh + ' = ' + ptH(p)).join(', ') : 'решений нет'));
+    mLines.push(Y + '′ = 0 ⇒ ' + (czero.length ? czero.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
     if (cund.length) mLines.push(Y + '′ не существует: ' + cund.map(p => Xh + ' = ' + ptHn(p)).join(', '));
     mLines.push(signLine(s1, ['↗', '↘']));
     const inc = s1.segs.filter(s => s.ok && s.s > 0).map(ivH), dec = s1.segs.filter(s => s.ok && s.s < 0).map(ivH);
@@ -2568,7 +2591,7 @@
     const cLines = [Y + '″ = (' + (d1n === d1raw ? R(d1raw) : d1.h) + ')′'];
     cLines.push('= ' + d2.h);
     const z2 = s2.P.filter((p, i) => s2.kind[i] === 'zero'), u2 = s2.P.filter((p, i) => s2.kind[i] === 'und');
-    cLines.push(Y + '″ = 0 ⇒ ' + (z2.length ? z2.map(p => Xh + ' = ' + ptH(p)).join(', ') : 'решений нет'));
+    cLines.push(Y + '″ = 0 ⇒ ' + (z2.length ? z2.map(p => Xh + (p.node ? ' = ' : ' ') + ptH(p)).join(', ') : 'решений нет'));
     if (u2.length) cLines.push(Y + '″ не существует: ' + u2.map(p => Xh + ' = ' + ptHn(p)).join(', '));
     cLines.push(signLine(s2, ['∪', '∩']));
     const cu = s2.segs.filter(s => s.ok && s.s > 0).map(ivH), ca = s2.segs.filter(s => s.ok && s.s < 0).map(ivH);
