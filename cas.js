@@ -1429,7 +1429,7 @@
     if (sub) steps.push({ cap: 'Подставляем x = ' + (a.kind === 'inf' ? (a.sign > 0 ? '1/t' : '−1/t') : 'a + t'), h: R(W(g)) });
     // числитель / знаменатель
     let num = g, den = null;
-    if (g.t === 'mul') {
+    if (g.t === 'mul' && !a.expand) {
       const nf = [], df = [];
       g.a.forEach(q => { if (q.t === 'pow' && isNum(q.e) && q.e.p < 0n && hasX(q.b)) df.push(S(POW(q.b, nneg(q.e)))); else nf.push(q); });
       if (df.length) { num = nf.length ? S(MUL(nf)) : ONE; den = df.length === 1 ? df[0] : S(MUL(df)); }
@@ -1682,6 +1682,16 @@
       return sn;
     }
     // --- запуск ---
+    if (a.expand) {                                     // режим «разложение с o-малым»
+      const up = N(a.expand);
+      assign(gE, up);
+      order.slice(0, 8).forEach(k => { const o = need.get(k); detailBlock(o.n, o.up); });
+      const isBlk = gE.t === 'fn' || gE.t === 'pow';
+      if (!isBlk || !steps.length) detailCombine(gE, up, 'Всё выражение');
+      const res = cut(serUp(gE, up), up);
+      steps.push({ cap: 'Ответ: разложение до ' + R(S(POW(V, up))) + ' с o-малым', h: R(W(g)) + ' = ' + res, ans: true });
+      return { series: res, steps, sub, varH: V === X ? '<i>x</i>' : '<i>t</i>' };
+    }
     if (den && sN && sD) { assign(num, sN.terms[0].e); assign(den, sD.terms[0].e); }
     else assign(gE, e);
     order.slice(0, 8).forEach(k => { const o = need.get(k); detailBlock(o.n, o.up); });
@@ -2963,8 +2973,9 @@
     };
   }
 
+  function expandO(f, x0, n) { return limit(f, { kind: 'num', node: x0 || ZERO, expand: n }); }
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff, implicit, param, tangentExplicit, hasY, approx, investigate,
+    expandO, parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff, implicit, param, tangentExplicit, hasY, approx, investigate,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;

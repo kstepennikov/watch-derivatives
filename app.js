@@ -37,14 +37,16 @@
     imp: { badge: '<i>F</i>(<i>x</i>,<i>y</i>)', name: 'Неявная' },
     par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' },
     apx: { badge: '≈', name: 'Приближённо' },
-    inv: { badge: '<i>y</i>(<i>x</i>)', name: 'Исследование' }
+    inv: { badge: '<i>y</i>(<i>x</i>)', name: 'Исследование' },
+    ser: { badge: '<i>o</i>(<i>x</i><sup>n</sup>)', name: 'o-малое' }
   };
-  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'] };
   const CHIPM = {
     der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
     imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
     par: { f: '<i>x</i>(<i>t</i>)', g: '<i>y</i>(<i>t</i>)', pt: '<i>t</i><sub>0</sub>' },
-    apx: { f: 'число', dl: 'Δ' }
+    apx: { f: 'число', dl: 'Δ' },
+    ser: { f: '<i>f</i>', n: 'до <i>x</i><sup>n</sup>, n', x0: '<i>x</i><sub>0</sub>' }
   };
   const PHM = {
     der: { p: 'x₀ — для касательной' },
@@ -245,7 +247,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -362,6 +364,7 @@
     if (mode === 'par') return goPar(f);
     if (mode === 'apx') return goApx(f);
     if (mode === 'inv') return goInv(f);
+    if (mode === 'ser') return goSer(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -414,6 +417,23 @@
     card('≈', f(r.value), { k: 'apx', tap: true, color: COLORS[0] });
     card('сколько членов', '<i>n</i> = ' + r.n + ' (многочлен ' + r.n + '-й степени)', { delay: 0.08, color: COLORS[2], cls: 'check' });
     card('проверка', 'точно: ' + (+r.truth.toFixed(r.digits + 3)).toString().replace('.', ',') + ', ошибка ' + Math.abs(r.truth - r.value).toExponential(1).replace('.', ',') + ' &lt; Δ', { delay: 0.12, color: '#8e8e93', cls: 'check' });
+  }
+  /* ---------- разложение с o-малым ---------- */
+  let serRes = null;
+  function goSer(f) {
+    let x0; try { x0 = parseField(fields.x0 || '0'); } catch (e) { setField('x0'); shake(e.message); return; }
+    const n = Number((fields.n || '').replace('−', '-'));
+    if (!Number.isInteger(n) || n < 1 || n > 8) { setField('n'); shake('n — целое от 1 до 8'); return; }
+    let r; try { r = CAS.expandO(f, x0, n); } catch (e) { shake(e.message.length > 44 ? 'Не удалось' : e.message); return; }
+    serRes = r;
+    const x0H = CAS.toHTML(CAS.simplify(x0)), zero = x0H === '0';
+    const tx = zero ? '' : '(<i>x</i> − ' + x0H + ')';
+    const out = zero ? r.series : r.series.replace(/<i>t<\/i>/g, tx);
+    fx.innerHTML = shownExpr(fields.f) + (zero ? '' : ', <i>x</i><sub>0</sub>=' + x0H) + ', до ' + (zero ? '<i>x</i>' : tx) + '<sup>' + n + '</sup>';
+    show(resultView); buzz([12, 30, 12]);
+    card('<i>f</i>(<i>x</i>) =', out, { k: 'ser', tap: true, color: COLORS[2] });
+    if (!zero) card('замена', '<i>t</i> = <i>x</i> − ' + x0H + ', <i>t</i> → 0', { delay: 0.08, color: '#8e8e93', cls: 'check' });
+    card('как получено', 'по готовым формулам Маклорена: общий вид → подстановка → упрощение', { k: 'ser', tap: true, color: '#8e8e93', delay: 0.1, cls: 'check' });
   }
   /* ---------- исследование функции ---------- */
   let invRes = null;
@@ -585,10 +605,10 @@
   /* ---------- экран решения ---------- */
   function openSteps(k) {
     let title, html;
-    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv') {
-      const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : k === 'inv' ? invRes : tanRes;
+    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv' || k === 'ser') {
+      const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : k === 'inv' ? invRes : k === 'ser' ? serRes : tanRes;
       if (!r) return;
-      title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная', inv: 'Исследование' })[k] + ' — решение'; stitle.style.color = COLORS[0];
+      title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная', inv: 'Исследование', ser: 'o-малое' })[k] + ' — решение'; stitle.style.color = COLORS[0];
       html = given(fx.innerHTML) + (k === 'inv' ? '<div class="invs">' + stepBoxes(r.steps, true) + '</div>' : stepBoxes(r.steps));
     } else if (k === 'lim') {
       if (!limRes) return;
@@ -640,7 +660,7 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
     ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });

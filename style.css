@@ -254,3 +254,4 @@ svg.gr .pe { fill: #30d158; } svg.gr .pi { fill: #0a84ff; } svg.gr .pz { fill: #
 .invs .fx-line .hint { font-size: 10.5px; }
 .invs .fx-line b { font-weight: 600; color: #ff9f0a; }
 .invs .frac .fn, .invs .frac .fd { white-space: nowrap; }
+.mbtn:nth-of-type(9) { animation-delay: .4s; }
