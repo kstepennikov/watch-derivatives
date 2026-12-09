@@ -230,3 +230,23 @@ body.bare #menuView { min-height: 100vh; padding: 4px 4px 14px; }
 .key.var { font-family: Georgia, "Times New Roman", serif; font-style: italic; color: #ffd60a; }
 .mi.lim { white-space: nowrap; font-size: 10px; letter-spacing: -.3px; }
 .mbtn:nth-of-type(7) { animation-delay: .3s; }
+
+/* ---- v13: исследование функции ---- */
+.card.graph { padding-bottom: 6px; }
+.card.graph .val { line-height: 0; }
+svg.gr { display: block; background: #111113; border-radius: 8px; }
+svg.gr .ax { stroke: #48484a; stroke-width: .8; }
+svg.gr .as { stroke: #bf5af2; stroke-width: 1; stroke-dasharray: 3 2.5; }
+svg.gr .cv { fill: none; stroke: #ff9f0a; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+svg.gr .pe { fill: #30d158; } svg.gr .pi { fill: #0a84ff; } svg.gr .pz { fill: #fff; }
+.sl { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; line-height: 1.15; white-space: nowrap; }
+.sl-s { display: inline-block; text-align: center; min-width: 18px; padding: 1px 3px; border-radius: 5px; font-weight: 700; }
+.sl-s.pl { background: #10301b; color: #30d158; } .sl-s.ng { background: #3a1214; color: #ff453a; }
+.sl-p { font-size: 12.5px; color: #fff; border-bottom: 1.5px solid #8e8e93; padding: 0 1px; }
+.sl-p.ex { color: #8e8e93; text-decoration: line-through; text-decoration-color: #ff453a; }
+.sl-x { color: #48484a; font-size: 11px; padding: 0 3px; }
+.sup.ri, sup.ri { font-size: .5em; vertical-align: .9em; margin-right: -.35em; }
+.mbtn:nth-of-type(8) { animation-delay: .35s; }
+#steps .invs .fx-line { font-size: 13px; line-height: 1.45; }
+#steps .invs .step { --d: 0s; }
+.card.pts .val { font-size: 14px !important; line-height: 1.45; }

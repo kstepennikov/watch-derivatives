@@ -36,7 +36,8 @@
     lim: { badge: 'lim', name: 'Пределы' },
     imp: { badge: '<i>F</i>(<i>x</i>,<i>y</i>)', name: 'Неявная' },
     par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' },
-    apx: { badge: '≈', name: 'Приближённо' }
+    apx: { badge: '≈', name: 'Приближённо' },
+    inv: { badge: '<i>y</i>(<i>x</i>)', name: 'Исследование' }
   };
   const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'] };
   const CHIPM = {
@@ -237,7 +238,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -353,6 +354,7 @@
     if (mode === 'imp') return goImp(f);
     if (mode === 'par') return goPar(f);
     if (mode === 'apx') return goApx(f);
+    if (mode === 'inv') return goInv(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -405,6 +407,68 @@
     card('≈', f(r.value), { k: 'apx', tap: true, color: COLORS[0] });
     card('сколько членов', '<i>n</i> = ' + r.n + ' (многочлен ' + r.n + '-й степени)', { delay: 0.08, color: COLORS[2], cls: 'check' });
     card('проверка', 'точно: ' + (+r.truth.toFixed(r.digits + 3)).toString().replace('.', ',') + ', ошибка ' + Math.abs(r.truth - r.value).toExponential(1).replace('.', ',') + ' &lt; Δ', { delay: 0.12, color: '#8e8e93', cls: 'check' });
+  }
+  /* ---------- исследование функции ---------- */
+  let invRes = null;
+  function goInv(f) {
+    let r; try { r = CAS.investigate(f); } catch (e) { shake(e.message.length > 44 ? 'Не удалось' : e.message); return; }
+    invRes = r;
+    fx.innerHTML = '<i>y</i> = ' + shownExpr(fields.f);
+    show(resultView); buzz([12, 30, 12]);
+    const g = card('график', graphSVG(r), { k: 'inv', tap: true, color: COLORS[0] });
+    g.querySelector('.val').classList.remove('big', 'huge'); g.classList.add('graph');
+    const y = '<i>y</i>', x = '<i>x</i>';
+    card('<i>D</i>(<i>y</i>)', r.DH + (r.parity !== 'none' ? '<div class="note">' + (r.parity === 'even' ? 'чётная' : 'нечётная') + '</div>' : ''), { k: 'inv', tap: true, color: COLORS[2], delay: 0.06, cls: 'pts' });
+    if (r.zeros.length) card('нули', r.zeros.map(z => x + ' = ' + z.h.replace(/^≈ /, '≈')).join(', '), { k: 'inv', tap: true, color: '#8e8e93', delay: 0.08 });
+    const as = r.VA.map(a => x + ' = ' + a.h).concat(r.OBL.map(o => o.h + (o.sides.length === 2 ? '' : ' <span class="note">(' + x + '→' + (o.sides[0] > 0 ? '+∞' : '−∞') + ')</span>')));
+    card('асимптоты', as.length ? as.join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[3], cls: 'pts', delay: 0.1 });
+    card('экстремумы', r.ext.length ? r.ext.map(e => (e.isMax ? 'max ' : 'min ') + e.h).join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[4], cls: 'pts', delay: 0.12 });
+    card('перегибы', r.infl.length ? r.infl.map(e => e.h).join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[5], cls: 'pts', delay: 0.14 });
+    card(y + '′ и ' + y + '″', y + '′ = ' + r.d1H + '<br>' + y + '″ = ' + r.d2H, { k: 'inv', tap: true, color: COLORS[1], delay: 0.16 });
+  }
+  function graphSVG(r) {
+    const W = 168, H = 124, F = v => CAS.evalNode(r.f, v);
+    const xs = r.special.map(p => p.x).concat(r.VA.map(a => a.v), [0]);
+    let lo = Math.min(...xs), hi = Math.max(...xs);
+    const span = Math.max(hi - lo, 2), pad = Math.max(1.5, span * 0.45);
+    lo -= pad; hi += pad;
+    const segs = r.D.segs, okL = segs[0].ok, okR = segs[segs.length - 1].ok;
+    if (!okL) { const s = segs.find(q => q.ok); if (s) lo = Math.max(lo, s.a - span * 0.08); }
+    if (!okR) { const s = segs.slice().reverse().find(q => q.ok); if (s) hi = Math.min(hi, s.b + span * 0.08); }
+    const N = 360, pts = [];
+    for (let i = 0; i <= N; i++) { const xv = lo + (hi - lo) * i / N; pts.push([xv, F(xv)]); }
+    const fin = pts.map(p => p[1]).filter(isFinite).sort((a, b) => a - b);
+    const q = k => fin.length ? fin[Math.min(fin.length - 1, Math.max(0, Math.round(k * (fin.length - 1))))] : 0;
+    let ylo = q(0.06), yhi = q(0.94);
+    r.special.forEach(p => { if (isFinite(p.y)) { ylo = Math.min(ylo, p.y); yhi = Math.max(yhi, p.y); } });
+    if (ylo > 0) ylo = Math.min(0, ylo); if (yhi < 0) yhi = Math.max(0, yhi);
+    let ys = Math.max(yhi - ylo, 1); ylo -= ys * 0.18; yhi += ys * 0.18; ys = yhi - ylo;
+    const X = v => ((v - lo) / (hi - lo) * W).toFixed(1), Y = v => ((yhi - v) / ys * H).toFixed(1);
+    let h = '<svg class="gr" viewBox="0 0 ' + W + ' ' + H + '" width="100%">';
+    if (lo < 0 && hi > 0) h += '<line x1="' + X(0) + '" y1="0" x2="' + X(0) + '" y2="' + H + '" class="ax"/>';
+    if (ylo < 0 && yhi > 0) h += '<line x1="0" y1="' + Y(0) + '" x2="' + W + '" y2="' + Y(0) + '" class="ax"/>';
+    r.VA.forEach(a => { h += '<line x1="' + X(a.v) + '" y1="0" x2="' + X(a.v) + '" y2="' + H + '" class="as"/>'; });
+    r.OBL.forEach(o => {
+      const both = o.sides.length === 2, mid = (lo + hi) / 2;
+      const a = both || o.sides[0] < 0 ? lo : mid, b = both || o.sides[0] > 0 ? hi : mid;
+      h += '<line x1="' + X(a) + '" y1="' + Y(o.k * a + o.b) + '" x2="' + X(b) + '" y2="' + Y(o.k * b + o.b) + '" class="as"/>';
+    });
+    // кривая, с разрывами у асимптот
+    const lim = v => Math.max(ylo - ys, Math.min(yhi + ys, v));
+    let d = '', pen = false;
+    for (let i = 0; i < pts.length; i++) {
+      const [xv, yv] = pts[i];
+      const cross = i > 0 && r.VA.some(a => (pts[i - 1][0] - a.v) * (xv - a.v) <= 0);
+      if (!isFinite(yv) || cross) { pen = false; if (!isFinite(yv)) continue; }
+      d += (pen ? 'L' : 'M') + X(xv) + ' ' + Y(lim(yv)) + ' '; pen = true;
+    }
+    h += '<path d="' + d + '" class="cv"/>';
+    r.special.forEach(p => {
+      if (!isFinite(p.y) || p.x < lo || p.x > hi) return;
+      const c = p.t === 'max' || p.t === 'min' ? 'pe' : p.t === 'infl' ? 'pi' : 'pz';
+      h += '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="' + (c === 'pz' ? 2 : 2.6) + '" class="' + c + '"/>';
+    });
+    return h + '</svg>';
   }
   /* ---------- параметрическая функция ---------- */
   function goPar(xt) {
@@ -514,11 +578,11 @@
   /* ---------- экран решения ---------- */
   function openSteps(k) {
     let title, html;
-    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx') {
-      const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : tanRes;
+    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv') {
+      const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : k === 'inv' ? invRes : tanRes;
       if (!r) return;
-      title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная' })[k] + ' — решение'; stitle.style.color = COLORS[0];
-      html = given(fx.innerHTML) + stepBoxes(r.steps);
+      title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная', inv: 'Исследование' })[k] + ' — решение'; stitle.style.color = COLORS[0];
+      html = given(fx.innerHTML) + (k === 'inv' ? '<div class="invs">' + stepBoxes(r.steps) + '</div>' : stepBoxes(r.steps));
     } else if (k === 'lim') {
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
@@ -569,7 +633,7 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
     ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
