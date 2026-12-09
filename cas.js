@@ -2416,14 +2416,14 @@
       if (size(w) < 40 && isFinite(v)) return { node: w, v }; } catch (e) {} }
     return { node: null, v: evalNode(f, p.v) };
   };
-  const valH = q => q.node ? (isNum(q.node) && q.node.q === 1n ? R(q.node) : R(q.node) + ' ≈ ' + fmtN(q.v, 3)) : '≈ ' + fmtN(q.v, 3);
+  const valH = q => q.node && size(q.node) <= 25 && !nestedRoot(q.node) ? R(q.node) : '≈ ' + fmtN(q.v, 3);
 
   function subsH(f, p) {                       // f(x) с подставленным числом — без упрощения
     const pn = p.node ? S(p.node) : null;
     const v = pn ? R(pn) : fmtN(p.v, 3);
     const wrap = !pn || !(isNum(pn) && pn.p >= 0n && pn.q === 1n) || pn.t === 'const';
     const vv = wrap && !(pn && (pn.t === 'const' || (isNum(pn) && pn.p >= 0n && pn.q === 1n))) ? par(v) : v;
-    return R(f).replace(/(\d)?((?:<[^>]+>)*)<i>x<\/i>/g, (m, d, t) => (d ? d + DOT : '') + t + vv);
+    return R(f).replace(/(\d)?((?:<span class="sp"><\/span>|<[^\/>][^>]*>)*)<i>x<\/i>/g, (m, d, t) => (d ? d + DOT : '') + t + vv);
   }
   function niceTest(a, b) {                    // «удобное» число внутри (a; b)
     if (!isFinite(a) && !isFinite(b)) return 1;
@@ -2452,12 +2452,28 @@
     if (rc(Dn, ZERO) === 0) { out.push(I('D') + ' = 0 ⇒ ' + v + ' = ' + frac('−' + I('b'), '2' + I('a')) + ' = ' + R(r0)); return [mkPt(r0)]; }
     const sqD = S(POW(Dn, HALF)), den = nmul(N(2), a);
     const rs = quadRoots(a, b, c);
-    const nb = isVal(b, 0) ? '' : R(nneg(b)) + ' ', one = rc(den, ZERO) > 0 && isVal(den, 1);
-    out.push(subI(v, '1,2') + ' = ' + frac('−' + I('b') + ' ± √' + I('D'), '2' + I('a')) + ' = ' + (one ? nb + '± ' + R(sqD) : frac(nb + '± ' + R(sqD), R(den))));
+    let nb = isVal(b, 0) ? '' : R(nneg(b)) + ' ', one = rc(den, ZERO) > 0 && isVal(den, 1);
+    let sqH = R(sqD), dH = R(den);
+    { // сокращаем (−b ± k√m)/(2a) на общий делитель
+      const kk = sqD.t === 'mul' && isInt(sqD.a[0]) ? sqD.a[0].p : sqD.t === 'pow' ? 1n : isInt(sqD) ? sqD.p : 0n;
+      const mb = nneg(b);
+      if (kk && isInt(mb) && isInt(den)) {
+        const g0 = gcd(gcd(mb.p, kk), den.p);
+        if (g0 > 1n) {
+          const rest = sqD.t === 'mul' ? S(MUL(sqD.a.slice(1))) : sqD.t === 'pow' ? sqD : ONE;
+          const k2 = kk / g0, sq2 = isInt(sqD) ? N(kk / g0) : S(MUL([N(k2), rest]));
+          out.push(subI(v, '1,2') + ' = ' + frac('−' + I('b') + ' ± √' + I('D'), '2' + I('a')) + ' = ' + frac(nb + '± ' + R(sqD), R(den)) + ' = <span class="hint">(сокращаем на ' + g0 + ')</span>');
+          nb = isVal(b, 0) ? '' : R(N(mb.p / g0)) + ' '; sqH = R(sq2); dH = R(N(den.p / g0)); one = den.p / g0 === 1n;
+        }
+      }
+    }
+    out.push(subI(v, '1,2') + ' = ' + (one ? nb + '± ' + sqH : frac(nb + '± ' + sqH, dH)));
     rs.forEach((r, i) => {
-      const h = one ? nb + (i ? '+ ' : '− ') + R(sqD) : frac(nb + (i ? '+ ' : '− ') + R(sqD), R(den));
+      const h = one ? nb + (i ? '+ ' : '− ') + sqH : frac(nb + (i ? '+ ' : '− ') + sqH, dH);
       r.hp = simpleNode(r.node) && size(r.node) <= 8 ? R(r.node) : h;
-      out.push(subI(v, i + 1) + ' = ' + h + (R(r.node) !== h && simpleNode(r.node) && size(r.node) <= 8 ? ' = ' + R(r.node) : '') + ' ≈ ' + fmtN(r.v, 3));
+      r.hp = h;
+      const st = x => x.replace(/<[^>]+>/g, '').replace(/\s/g, '');
+      out.push(subI(v, i + 1) + ' = ' + h + (st(R(r.node)) !== st(h) && size(r.node) <= 5 ? ' = ' + R(r.node) : '') + ' ≈ ' + fmtN(r.v, 3));
     });
     return rs;
   }
@@ -2701,7 +2717,6 @@
     if (D.segs[0].ok) sides.push(-1);
     if (D.segs[D.segs.length - 1].ok) sides.push(1);
     const infs = sides.map(sg => ({ sg, r: atInf(f, sg) }));
-    const sameBoth = infs.length === 2 && ['k', 'b'].every(q => limH(infs[0].r[q]) === limH(infs[1].r[q])) && !!(infs[0].r.k && infs[0].r.k.val);
     const leadOf = (g, sg) => {
       try {
         srFrac = false; dcache.clear();
@@ -2711,37 +2726,70 @@
         return S(MUL([t0.c, POW(MUL([N(sg), X]), nneg(t0.e))]));
       } catch (e) { return null; }
     };
+    let sgNow = 1;
+    const growHint = (g, L) => {
+      const at = atoms(g, []);
+      const ex = at.find(q => q.t === 'fn' && q.f === 'exp'), lg = at.find(q => q.t === 'fn' && q.f === 'ln');
+      if (ex) {
+        let h = '';
+        const e = g.t === 'fn' ? g : g.t === 'mul' ? g.a.find(q => q.t === 'fn' && q.f === 'exp') : null;
+        const rest = g.t === 'mul' ? S(MUL(g.a.filter(q => q !== e))) : ONE;
+        if (e) {
+          const X0 = 30 * (L && L.inf !== undefined ? 1 : 1), xs = g === f ? 1 : 1;
+          const sgn = r => r;
+          const ev = Math.abs(evalNode(e, 40 * sgNow)), rv = Math.abs(evalNode(rest, 40 * sgNow));
+          if (ev < 1e-6 && rv > 1) { const inv = S(FN('exp', S(MUL([MONE, e.u])))); h = 'перепишем: ' + frac(R(rest), R(inv)) + '; ' + R(inv) + ' растёт быстрее любой степени ' + Xh; }
+          else if (ev < 1e-6) h = R(e) + ' → 0' + (hasX(rest) ? ' и ' + R(rest) + ' → ' + (rv < 0.1 ? '0' : 'число') : '');
+          else if (rv < 1e-3 && hasX(rest)) h = R(e) + ' растёт быстрее любой степени ' + Xh;
+          else h = 'оба множителя → ∞';
+          return '<span class="hint">(' + h + ' ⇒ ' + limH(L) + ')</span>';
+        }
+        return '<span class="hint">(показательная функция растёт быстрее любой степени ' + Xh + ' ⇒ ' + limH(L) + ')</span>';
+      }
+      if (lg) return '<span class="hint">(ln растёт медленнее любой степени ' + Xh + ' ⇒ ' + limH(L) + ')</span>';
+      return null;
+    };
     const limLine = (lhs, xa, g, sg, L, prev) => {
       const gh = niceFrac(g, true).h, ld = leadOf(g, sg);
       const out = gh === prev ? [] : [lhs + 'lim<sub>' + xa + '</sub> ' + gh + ' = ' + limH(L)];
       if (ld && R(ld) !== gh && !(L && L.val && key(S(ld)) === key(S(L.val)))) out.push('<span class="hint">(оставляем старшие степени: ' + gh + ' ≈ ' + R(ld) + ' → ' + limH(L) + ')</span>');
+      else if (!ld) { sgNow = sg; const gh2 = growHint(g, L); if (gh2) out.push(gh2); }
       return out;
     };
     oLines.push('здесь ' + Y + ' — сама функция: ' + Y + ' = ' + fH);
-    infs.forEach(({ sg, r }) => oLines.push(...limLine('', Xh + '→' + (sg > 0 ? '+∞' : '−∞'), f, sg, r.lim)));
-    (sameBoth ? [infs[1]] : infs).forEach(({ sg, r }) => {
-      const to = sameBoth ? '±∞' : sg > 0 ? '+∞' : '−∞', xa = Xh + '→' + to;
+    oLines.push('<span class="hint">сначала считаем lim ' + Y + ': если он конечен (= ' + I('b') + '), то ' + Y + ' = ' + I('b') + ' — горизонтальная асимптота; если бесконечен — ищем наклонную ' + Y + ' = ' + I('kx') + ' + ' + I('b') + '</span>');
+    const keyOf = r => limH(r.lim) + '|' + limH(r.k) + '|' + limH(r.b);
+    const groups = infs.length === 2 && keyOf(infs[0].r) === keyOf(infs[1].r) ? [{ sg: 1, r: infs[1].r, both: true }] : infs.map(q => ({ sg: q.sg, r: q.r, both: false }));
+    groups.forEach(({ sg, r, both }) => {
+      const to = both ? '±∞' : sg > 0 ? '+∞' : '−∞', xa = Xh + '→' + to;
+      oLines.push('<b>' + xa + '</b>');
+      oLines.push(...limLine('', xa, f, sg, r.lim));
+      if (r.lim && (r.lim.val || r.lim.valN !== undefined)) {
+        const bv = r.lim.val ? R(r.lim.val) : fmtN(r.lim.valN, 3);
+        oLines.push('⇒ предел конечен ⇒ ' + Y + ' = ' + bv + ' — горизонтальная асимптота при ' + xa);
+        OBL.push({ sides: both ? [-1, 1] : [sg], k: 0, b: r.lim.val ? evalNode(r.lim.val, 0) : r.lim.valN, h: Y + ' = ' + bv });
+        return;
+      }
+      oLines.push('⇒ предел бесконечен, горизонтальной асимптоты нет; ищем наклонную:');
       const k = r.k, b = r.b;
       const kg = S(MUL([f, POW(X, MONE)])), same = niceFrac(kg, true).h === frac(fH, Xh);
       oLines.push(I('k') + ' = lim<sub>' + xa + '</sub> ' + frac(Y, Xh) + ' = lim<sub>' + xa + '</sub> ' + frac(fH, Xh) + (same ? ' = ' + limH(k) : ''));
       oLines.push(...limLine('= ', xa, kg, sg, k, same ? niceFrac(kg, true).h : null));
-      if (k && k.val) {
+      if (k && k.val && !isVal(k.val, 0)) {
         const kn = k.val, kneg = splitSign(kn).neg, ka = kneg ? S(MUL([MONE, kn])) : kn;
         const kx = OP(kneg ? '+' : '−') + (isVal(ka, 1) ? '' : wv(ka)) + Xh;
-        if (isVal(kn, 0)) oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> ' + Y + ' = ' + limH(b) + ' (уже посчитали выше)');
-        else {
-          oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> (' + Y + kx + ') = lim<sub>' + xa + '</sub> (' + fH + kx + ')');
-          oLines.push(...limLine('= ', xa, S(ADD([f, MUL([MONE, kn, X])])), sg, b));
-        }
+        oLines.push(I('b') + ' = lim<sub>' + xa + '</sub> (' + Y + kx + ') = lim<sub>' + xa + '</sub> (' + fH + kx + ')');
+        oLines.push(...limLine('= ', xa, S(ADD([f, MUL([MONE, kn, X])])), sg, b));
         if (b && b.val) {
           const line = S(ADD([MUL([kn, X]), b.val]));
-          oLines.push('⇒ ' + Y + ' = ' + R(line) + ' — ' + (isVal(kn, 0) ? 'горизонтальная' : 'наклонная') + ' асимптота при ' + xa);
-          OBL.push({ sides: sameBoth ? [-1, 1] : [sg], k: evalNode(kn, 0), b: evalNode(b.val, 0), h: Y + ' = ' + R(line) });
+          oLines.push('⇒ ' + Y + ' = ' + R(line) + ' — наклонная асимптота при ' + xa);
+          OBL.push({ sides: both ? [-1, 1] : [sg], k: evalNode(kn, 0), b: evalNode(b.val, 0), h: Y + ' = ' + R(line) });
         } else oLines.push('⇒ ' + I('b') + ' бесконечен: асимптоты при ' + xa + ' нет');
-      } else oLines.push('⇒ ' + I('k') + ' бесконечен: наклонной асимптоты при ' + xa + ' нет');
+      } else if (k && k.val) oLines.push('⇒ ' + I('k') + ' = 0, но сама функция → ∞: асимптоты при ' + xa + ' нет');
+      else oLines.push('⇒ ' + I('k') + ' бесконечен: наклонной асимптоты при ' + xa + ' нет');
     });
     if (!sides.length) oLines.push(I('D') + '(' + Y + ') ограничена — на ±∞ не исследуем');
-    steps.push({ cap: '5. Поведение на ±∞, асимптоты ' + Y + ' = ' + I('kx') + ' + ' + I('b'), h: oLines, note: 'асимптота ' + Y + ' = ' + I('kx') + ' + ' + I('b') + ' есть, если оба предела ' + I('k') + ' и ' + I('b') + ' конечны; если ' + I('k') + ' = 0 — она горизонтальная ' + Y + ' = ' + I('b') });
+    steps.push({ cap: '5. Поведение на ±∞: горизонтальные и наклонные асимптоты', h: oLines, note: 'наклонная ' + Y + ' = ' + I('kx') + ' + ' + I('b') + ' есть, если оба предела ' + I('k') + ' и ' + I('b') + ' конечны' });
     // 6. первая производная
     const d1raw = S(diff(f)); if (size(d1raw) > 2500) throw new Error('Производная слишком громоздкая');
     const d1 = niceFrac(d1raw);
@@ -2768,7 +2816,7 @@
       if (!inD(D, p.v)) return;
       const l = s1.segs[i], r = s1.segs[i + 1];
       if (!l.ok || !r.ok || l.s === r.s || !l.s || !r.s) return;
-      const q = valAt(f, p), isMax = l.s > 0;
+      const q = valAt(f, p), isMax = l.s > 0; if (!(p.node && simpleNode(p.node))) q.node = null;
       ext.push({ p, q, isMax });
       mLines.push((isMax ? Y + '<sub>max</sub>' : Y + '<sub>min</sub>') + ' = ' + Y + '(' + ptHn(p) + ') = ' + subsH(f, p) + ' = ' + valH(q));
       special.push({ x: p.v, y: q.v, t: isMax ? 'max' : 'min' });
@@ -2798,9 +2846,9 @@
       if (!inD(D, p.v)) return;
       const l = s2.segs[i], r = s2.segs[i + 1];
       if (!l.ok || !r.ok || !l.s || !r.s || l.s === r.s) return;
-      const q = valAt(f, p); infl.push({ p, q });
-      cLines.push(Y + '(' + ptHn(p) + ') = ' + (p.node && simpleNode(p.node) ? subsH(f, p) + ' = ' : '') + valH(q));
-      cLines.push('⇒ перегиб: (' + ptHn(p) + '; ' + (q.node && simpleNode(q.node) ? R(q.node) : fmtN(q.v, 3)) + ')' + (q.node && !(isNum(q.node) && q.node.q === 1n) ? ' ≈ (' + fmtN(p.v, 2) + '; ' + fmtN(q.v, 2) + ')' : ''));
+      const q = valAt(f, p); if (!(p.node && simpleNode(p.node))) q.node = null; infl.push({ p, q });
+      cLines.push(Y + '(' + ptHn(p) + ') ' + (p.node && simpleNode(p.node) ? '= ' + subsH(f, p) + ' = ' + valH(q) : valH(q)));
+      cLines.push('⇒ перегиб: (' + ptHn(p) + '; ' + valH(q).replace(/^≈ /, '') + ')');
       special.push({ x: p.v, y: q.v, t: 'infl' });
     });
     if (!infl.length) cLines.push('знак ' + Y + '″ не меняется ⇒ точек перегиба нет');
@@ -2811,16 +2859,16 @@
     if (parity !== 'none') sum.push(parity === 'even' ? 'чётная' : 'нечётная');
     VA.forEach(a => sum.push('верт. асимптота ' + Xh + ' = ' + a.h));
     OBL.forEach(o => sum.push(o.h + (o.sides.length === 2 ? '' : ' при ' + Xh + '→' + (o.sides[0] > 0 ? '+∞' : '−∞'))));
-    ext.forEach(e => sum.push((e.isMax ? 'max' : 'min') + ' (' + ptHn(e.p) + '; ' + (e.q.node ? R(e.q.node) : fmtN(e.q.v, 3)) + ')'));
-    infl.forEach(e => sum.push('перегиб (' + ptHn(e.p) + '; ' + (e.q.node ? R(e.q.node) : fmtN(e.q.v, 3)) + ')'));
+    ext.forEach(e => sum.push((e.isMax ? 'max' : 'min') + ' (' + ptHn(e.p) + '; ' + valH(e.q).replace(/^≈ /, '') + ')'));
+    infl.forEach(e => sum.push('перегиб (' + ptHn(e.p) + '; ' + valH(e.q).replace(/^≈ /, '') + ')'));
     steps.push({ cap: '8. Итог — строим график', h: sum, ans: true, note: 'отмечаем асимптоты (пунктир), нули, экстремумы и перегибы, соединяем по таблицам знаков' });
     PTMAP = [];
     steps.forEach(st => { st.h = [].concat(st.h).map(h => h.replace(/<wbr>/g, '')); });
     return {
       steps, D: { segs: D.segs.map(s => ({ a: s.a, b: s.b, ok: s.ok })) }, parity,
       zeros: zs.map(p => ({ v: p.v, h: ptH(p) })), VA, OBL,
-      ext: ext.map(e => ({ x: e.p.v, y: e.q.v, isMax: e.isMax, h: '(' + ptHn(e.p) + '; ' + (e.q.node ? R(e.q.node) : fmtN(e.q.v, 3)) + ')' })),
-      infl: infl.map(e => ({ x: e.p.v, y: e.q.v, h: '(' + ptHn(e.p) + '; ' + (e.q.node ? R(e.q.node) : fmtN(e.q.v, 3)) + ')' })),
+      ext: ext.map(e => ({ x: e.p.v, y: e.q.v, isMax: e.isMax, h: '(' + ptHn(e.p) + '; ' + valH(e.q).replace(/^≈ /, '') + ')' })),
+      infl: infl.map(e => ({ x: e.p.v, y: e.q.v, h: '(' + ptHn(e.p) + '; ' + valH(e.q).replace(/^≈ /, '') + ')' })),
       special, DH: allR ? 'ℝ' : DH, d1H: d1.h, d2H: d2.h, f
     };
   }
