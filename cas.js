@@ -345,6 +345,13 @@
       if (f === 'cos' || f === 'cosh' || f === 'abs') return sFn(f, nu);
       if (['sin', 'tan', 'cot', 'sinh', 'tanh', 'arcsin', 'arctan'].includes(f)) return sMul([MONE, sFn(f, nu)]);
     }
+    if (['arctan', 'arcsin', 'arccos', 'arccot'].includes(f)) {     // табличные значения обратных функций
+      const v = evalNode(u, 0);
+      if (isFinite(v) && !hasX(u) && !key(u).includes('Y') && !key(u).includes('T')) {
+        const r = f === 'arctan' ? Math.atan(v) : f === 'arcsin' ? Math.asin(v) : f === 'arccos' ? Math.acos(v) : Math.PI / 2 - Math.atan(v);
+        for (const q of [12, 6, 4, 3, 2, 1]) { const p = Math.round(r / Math.PI * q); if (p && Math.abs(r - p * Math.PI / q) < 1e-12) return sMul([N(p, q), CPI]); }
+      }
+    }
     if ((f === 'sin' || f === 'cos') && u.t === 'mul' && u.a.length === 2 && isNum(u.a[0]) && u.a[1].t === 'const' && u.a[1].name === 'pi') {
       const v = sinPi(f === 'sin' ? u.a[0] : nadd(u.a[0], HALF)); if (v) return v;
     }
@@ -1873,13 +1880,33 @@
     }
     return out;
   }
+  function trig1(n) {                         // c·sin²u + c·cos²u → c
+    switch (n.t) {
+      case 'mul': return S(MUL(n.a.map(trig1)));
+      case 'pow': return S(POW(trig1(n.b), n.e));
+      case 'fn': return n;
+      case 'add': {
+        let a = n.a.map(trig1);
+        const sq = (t, f) => { const [c, r] = splitCoef(t); return r && r.t === 'pow' && isVal(r.e, 2) && r.b.t === 'fn' && r.b.f === f ? { c, u: key(r.b.u) } : null; };
+        for (let i = 0; i < a.length; i++) {
+          const p = sq(a[i], 'sin'); if (!p) continue;
+          const j = a.findIndex((t, k) => { const q = sq(t, 'cos'); return q && q.u === p.u && isNum(q.c) && isNum(p.c) && rc(q.c, p.c) === 0; });
+          if (j >= 0) { const c = p.c; a = a.filter((t, k) => k !== i && k !== j); a.push(c); return trig1(S(ADD(a))); }
+        }
+        return S(ADD(a));
+      }
+      default: return n;
+    }
+  }
   function param(xt, yt, t0) {
     xt = S(xt); yt = S(yt);
-    const dx = S(diff(xt)), dy = S(diff(yt));
+    const nf = n => { try { n = trig1(n); let q = niceFrac(n, true); const t2 = trig1(q.node); if (key(t2) !== key(q.node)) q = niceFrac(t2, true); return size(q.node) <= size(n) + 2 ? q : { node: n, h: R(n) }; } catch (e) { return { node: n, h: R(n) }; } };
+    const dxN = nf(S(diff(xt))), dyN = nf(S(diff(yt)));
+    const dx = dxN.node, dy = dyN.node;
     if (isVal(dx, 0)) throw new Error('x′(t) = 0');
-    const yp = S(MUL([dy, POW(dx, MONE)]));
-    const dyp = S(diff(yp)); if (size(dyp) > 3000) throw new Error('Слишком громоздко');
-    const ypp = S(MUL([dyp, POW(dx, MONE)]));
+    const ypN = nf(S(MUL([dy, POW(dx, MONE)]))), yp = ypN.node;
+    const dypN = nf(S(diff(yp))), dyp = dypN.node; if (size(dyp) > 3000) throw new Error('Слишком громоздко');
+    const yppN = nf(S(MUL([dyp, POW(dx, MONE)]))), ypp = yppN.node;
     const TT = h => h.replace(/<i>x<\/i>/g, '<i>t</i>');
     const RT = n => TT(R(n));
     const ch = n => { try { return chain(n).map(TT); } catch (e) { return [TT(P(n)), RT(S(diff(n)))]; } };
@@ -1887,11 +1914,14 @@
     const steps = [];
     steps.push({ cap: 'Формулы для параметрической функции', h: [yx + ' = ' + frac(ys, xs), yxx + ' = ' + frac('(' + yx + ')′<sub>' + I('t') + '</sub>', xs)],
       note: 'обе производные по t, потом делим' });
-    steps.push({ cap: 'Производная x(t)', h: ch(xt).map((h, i) => (i === 0 ? xs + ' = ' : '= ') + h) });
-    steps.push({ cap: 'Производная y(t)', h: ch(yt).map((h, i) => (i === 0 ? ys + ' = ' : '= ') + h) });
-    steps.push({ cap: 'Первая производная', h: [yx + ' = ' + frac(RT(dy), RT(dx)), '= ' + RT(yp)], ans: true });
-    steps.push({ cap: 'Для второй производной сначала дифференцируем y′ₓ по t', h: ['(' + yx + ')′<sub>' + I('t') + '</sub> = ' + RT(dyp)] });
-    steps.push({ cap: 'Вторая производная: делим ещё раз на x′ₜ', h: [yxx + ' = ' + frac(RT(dyp), RT(dx)), '= ' + RT(ypp)] });
+    const plain = h => h.replace(/<[^>]+>/g, '').replace(/\s/g, '');
+    const withNice = (lines, N) => { const last = lines[lines.length - 1].replace(/^(.*? )?= /, ''); if (plain(TT(N.h)) !== plain(last)) lines.push('<span class="hint">приводим к общему знаменателю:</span>', '= ' + TT(N.h)); return lines; };
+    const mulH = (a, b) => (a.t === 'add' ? par(RT(a)) : RT(a)) + DOT + (b.t === 'add' ? par(RT(b)) : RT(b));
+    steps.push({ cap: 'Производная x(t)', h: withNice(ch(xt).map((h, i) => (i === 0 ? xs + ' = ' : '= ') + h), dxN) });
+    steps.push({ cap: 'Производная y(t)', h: withNice(ch(yt).map((h, i) => (i === 0 ? ys + ' = ' : '= ') + h), dyN) });
+    steps.push({ cap: 'Первая производная', h: [yx + ' = ' + frac(TT(dyN.h), TT(dxN.h)), '<span class="hint">делить на дробь = умножить на перевёрнутую, сокращаем:</span>', '= ' + TT(ypN.h)], ans: true });
+    steps.push({ cap: 'Для второй производной сначала дифференцируем y′ₓ по t', h: withNice(ch(yp).map((h, i) => (i === 0 ? '(' + yx + ')′<sub>' + I('t') + '</sub> = ' : '= ') + h), dypN) });
+    steps.push({ cap: 'Вторая производная: делим ещё раз на x′ₜ', h: [yxx + ' = ' + frac(TT(dypN.h), TT(dxN.h)), '= ' + TT(yppN.h)] });
     const out = { yp, ypp, dx, dy, steps };
     if (t0) {
       const x0 = S(subs(xt, t0)), y0 = S(subs(yt, t0)), dxv = S(subs(dx, t0)), dyv = S(subs(dy, t0));
