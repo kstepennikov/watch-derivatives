@@ -1956,14 +1956,9 @@
     // 1. запись
     const fH = R(st.f);
     steps.push({ cap: 'Записываем через функцию, которую раскладываем в нуле', h: st.pre.concat([I('f') + '(' + I('x') + ') = ' + fH + ',&nbsp; ' + I('x') + ' = ' + R(xN) + (isNum(xN) && xN.q === 1n ? '' : ' = ' + xH)]) });
-    // 2. разложение
-    const cs = []; for (let k = 0; k <= n; k++) cs.push(S(MUL([S(subs(ders[k], ZERO)), N(1n, fact(k))])));
-    const polyH = signed(cs.map((c, k) => ({ c, k })).filter(o => !zc(o.c)).map(o => { const sp = splitSign(S(MUL([o.c, POW(X, N(o.k))]))); return { neg: sp.neg, h: R(sp.body) }; }));
-    steps.push({ cap: 'Раскладываем по формуле Маклорена', h: fH + ' = ' + polyH + OP('+') + I('R') + '<sub>' + n + '</sub>' });
-    // 3. остаток
     const PR = ['', '′', '″', '‴'];
     const fk = k => I('f') + (k <= 3 ? PR[k] : '<sup>(' + k + ')</sup>');
-    const derL = ['<span class="hint">находим производные (каждую — из предыдущей):</span>'];
+    const derL = []; let usedPow = false;
     for (let k = 1; k <= n + 1; k++) {
       let mid = '';
       try {
@@ -1973,10 +1968,21 @@
           mid = ' = ' + (isVal(c, 1) ? '' : wv(c) + DOT) + wv(rest.e) + DOT + R(POW(rest.b, e1));
         }
       } catch (er) {}
+      if (mid) usedPow = true;
       derL.push(fk(k) + '(' + I('x') + ') = (' + R(ders[k - 1]) + ')′' + mid + ' = ' + R(ders[k]));
     }
-    derL.push('<span class="hint">степень: (' + I('u') + '<sup>' + I('a') + '</sup>)′ = ' + I('a') + DOT + I('u') + '<sup>' + I('a') + '−1</sup> — показатель выносим множителем и уменьшаем на 1</span>');
-    const remLines = derL.concat([
+    if (usedPow) derL.push('<span class="hint">степень: (' + I('u') + '<sup>' + I('a') + '</sup>)′ = ' + I('a') + DOT + I('u') + '<sup>' + I('a') + '−1</sup> — показатель выносим множителем и уменьшаем на 1</span>');
+    steps.push({ cap: 'Находим производные по очереди: ' + fk(1) + ', потом ' + fk(2) + (n + 1 >= 3 ? ', потом ' + fk(3) : '') + (n + 1 > 3 ? ' … до ' + fk(n + 1) : '') + ' (каждую — из предыдущей)', h: derL.filter(h => h) });
+    // 2. разложение
+    const vals = []; for (let k = 0; k <= n; k++) vals.push(S(subs(ders[k], ZERO)));
+    steps.push({ cap: 'Значения в нуле (подставляем x = 0)', h: vals.map((v, k) => fk(k) + '(0) = ' + R(ders[k]).replace(/(\d)?((?:<span class="sp"><\/span>|<[^\/>][^>]*>)*)<i>x<\/i>/g, (m, d, t) => (d ? d + DOT : '') + t + '0') + ' = ' + R(v)) });
+    const cs = []; for (let k = 0; k <= n; k++) cs.push(S(MUL([vals[k], N(1n, fact(k))])));
+    const gen = [I('f') + '(0)'].concat(vals.slice(1).map((v, k) => (k + 1 === 1 ? fk(1) + '(0)' + DOT + I('x') : frac(fk(k + 1) + '(0)', (k + 1) + '!') + DOT + I('x') + '<sup>' + (k + 1) + '</sup>'))).join(OP('+'));
+    const subH = vals.map((v, k) => k === 0 ? R(v) : (k === 1 ? wv(v) + DOT + I('x') : frac(R(v), (k) + '!') + DOT + I('x') + '<sup>' + k + '</sup>')).join(OP('+'));
+    const polyH = signed(cs.map((c, k) => ({ c, k })).filter(o => !zc(o.c)).map(o => { const sp = splitSign(S(MUL([o.c, POW(X, N(o.k))]))); return { neg: sp.neg, h: R(sp.body) }; }));
+    steps.push({ cap: 'Раскладываем по формуле Маклорена', h: [I('f') + '(' + I('x') + ') = ' + gen + OP('+') + I('R') + '<sub>' + n + '</sub>', fH + ' = ' + subH + OP('+') + I('R') + '<sub>' + n + '</sub>', '= ' + polyH + OP('+') + I('R') + '<sub>' + n + '</sub>'] });
+    // 3. остаток
+    const remLines = [].concat([
       I('R') + '<sub>' + n + '</sub> = ' + frac(I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)', (n + 1) + '!') + DOT + I('x') + '<sup>' + (n + 1) + '</sup>,&nbsp; ξ ∈ ' + (xv > 0 ? '(0; ' + xH + ')' : '(' + xH + '; 0)'),
       I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ) = ' + R(S(subs(info.d, { t: 'const', name: 'xi' }))),
       '|' + I('f') + '<sup>(' + (n + 1) + ')</sup>(ξ)| ≤ ' + info.MH,
