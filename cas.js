@@ -2408,6 +2408,13 @@
   };
   const valH = q => q.node ? (isNum(q.node) && q.node.q === 1n ? R(q.node) : R(q.node) + ' ≈ ' + fmtN(q.v, 3)) : '≈ ' + fmtN(q.v, 3);
 
+  function subsH(f, p) {                       // f(x) с подставленным числом — без упрощения
+    const pn = p.node ? S(p.node) : null;
+    const v = pn ? R(pn) : fmtN(p.v, 3);
+    const wrap = !pn || !(isNum(pn) && pn.p >= 0n && pn.q === 1n) || pn.t === 'const';
+    const vv = wrap && !(pn && (pn.t === 'const' || (isNum(pn) && pn.p >= 0n && pn.q === 1n))) ? par(v) : v;
+    return R(f).replace(/(\d)?<i>x<\/i>/g, (m, d) => (d ? d + DOT : '') + vv);
+  }
   function investigate(f0) {
     const f = S(normRoots(S(f0))), steps = [];
     if (!hasX(f)) throw new Error('Нужна функция от x');
@@ -2527,7 +2534,7 @@
       if (!l.ok || !r.ok || l.s === r.s || !l.s || !r.s) return;
       const q = valAt(f, p), isMax = l.s > 0;
       ext.push({ p, q, isMax });
-      mLines.push((isMax ? Y + '<sub>max</sub>' : Y + '<sub>min</sub>') + ' = ' + Y + '(' + ptHn(p) + ') = ' + valH(q));
+      mLines.push((isMax ? Y + '<sub>max</sub>' : Y + '<sub>min</sub>') + ' = ' + Y + '(' + ptHn(p) + ') = ' + subsH(f, p) + ' = ' + valH(q));
       special.push({ x: p.v, y: q.v, t: isMax ? 'max' : 'min' });
     });
     if (!ext.length) mLines.push('знак ' + Y + '′ нигде не меняется ⇒ экстремумов нет');
