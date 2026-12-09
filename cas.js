@@ -494,7 +494,7 @@
     if (isNum(e) && e.p < 0n) return printMul(MUL([ONE, n]));
     if (isNum(e) && e.p === 1n && e.q === 2n) return '<span class="rad"><span class="rs">√</span><span class="rb">' + R(b) + '</span></span>';
     if (b.t === 'fn' && b.f !== 'exp' && isInt(e) && e.p > 0n) return printFn(b, R(e));
-    let bh = R(b); if (prec(b) < 4) bh = par(bh);
+    let bh = R(b); if (prec(b) < 4 || (b.t === 'fn' && b.f !== 'exp' && b.f !== 'abs')) bh = par(bh);
     return '<span class="t">' + bh + '<sup>' + R(e) + '</sup></span>';
   }
   function printFn(n, sup) {
@@ -1108,8 +1108,360 @@
     return { ders, vals, coefs, terms, poly, base, baseH: wrapB, rem, remH: wm(rem) + DOT + wrapB + '<sup>' + (n + 1) + '</sup>' };
   }
 
+
+  /* =====================================================================
+     ПРЕДЕЛЫ ПО ТЕЙЛОРУ: ряды вида Σ cₖ·tᵉᵏ + o(tᴼ), показатели — дроби,
+     коэффициенты — точные узлы (дроби, e, π, √2 …). t → 0.
+     ===================================================================== */
+  const rc = (a, b) => { const d = a.p * b.q - b.p * a.q; return d < 0n ? -1 : d > 0n ? 1 : 0; };   // сравнение дробей
+  const rmin = (a, b) => a === null ? b : b === null ? a : (rc(a, b) <= 0 ? a : b);
+  const radd = (a, b) => a === null || b === null ? null : nadd(a, b);   // null = ∞ (ряд точный)
+  function zc(c) {                    // коэффициент равен нулю?
+    c = S(c); if (isVal(c, 0)) return true;
+    const v = evalNode(c, 0); return isFinite(v) && Math.abs(v) < 1e-12;
+  }
+  const SR = (terms, O) => ({ terms, O });
+  function srClean(terms, O) {        // склеить одинаковые степени, убрать нули и всё, что ≥ O
+    const m = new Map();
+    for (const t of terms) {
+      if (O !== null && rc(t.e, O) >= 0) continue;
+      const k = t.e.p + '/' + t.e.q;
+      if (m.has(k)) m.get(k).c.push(t.c); else m.set(k, { e: t.e, c: [t.c] });
+    }
+    const out = [];
+    for (const v of m.values()) { const c = S(ADD(v.c)); if (!zc(c)) out.push({ e: v.e, c }); }
+    out.sort((a, b) => rc(a.e, b.e));
+    return SR(out, O);
+  }
+  const lead = s => s.terms.length ? s.terms[0].e : s.O;            // показатель главного члена (или нижняя граница)
+  const srConst = c => zc(c) ? SR([], null) : SR([{ e: ZERO, c: S(c) }], null);
+  const srTrunc = (s, K) => srClean(s.terms, rmin(s.O, K));
+  function srAdd(list) { let O = null, t = []; list.forEach(s => { O = rmin(O, s.O); t = t.concat(s.terms); }); return srClean(t, O); }
+  function srMul(a, b) {
+    const O = rmin(radd(a.O, lead(b)), radd(b.O, lead(a)));
+    const t = [];
+    a.terms.forEach(x => b.terms.forEach(y => t.push({ e: nadd(x.e, y.e), c: MUL([x.c, y.c]) })));
+    return srClean(t, O);
+  }
+  const srScale = (s, c, e) => srClean(s.terms.map(x => ({ e: nadd(x.e, e), c: MUL([x.c, c]) })), s.O === null ? null : nadd(s.O, e));
+  let srFrac = false;                 // встретились дробные степени t ⇒ только t → 0⁺
+  // (c·tᵛ·(1+W))^α
+  function srPow(s, al, K) {
+    if (!s.terms.length) {
+      if (rc(al, ZERO) > 0 && s.O !== null) return SR([], nmul(al, s.O));
+      throw new Error('мало точности');
+    }
+    if (isInt(al) && al.p >= 0n && al.p <= 8n) { let r = srConst(ONE); for (let i = 0n; i < al.p; i++) r = srMul(r, s); return srTrunc(r, K); }
+    const c = s.terms[0].c, v = s.terms[0].e;
+    const W = srScale(SR(s.terms.slice(1), s.O), S(POW(c, MONE)), nneg(v));
+    const rel = s.O === null ? nadd(K, nneg(nmul(al, v))) : nadd(s.O, nneg(v));      // относительная точность
+    let ca;
+    const cv = evalNode(c, 0);
+    if (cv < 0 && !isInt(al)) {
+      if (al.q % 2n === 0n) throw new Error('Корень чётной степени из отрицательного');
+      ca = S(MUL([MONE, POW(MUL([MONE, c]), al)]));
+    } else ca = S(POW(c, al));
+    const e0 = nmul(al, v); if (e0.q !== 1n) srFrac = true;
+    let res = srConst(ONE), term = srConst(ONE), k = 0n;
+    const vW = lead(W);
+    if (W.terms.length) {
+      let coef = ONE;
+      for (k = 1n; k < 40n; k++) {
+        if (rc(nmul(N(k), vW), rel) >= 0) break;
+        coef = nmul(coef, ndiv(nadd(al, N(-(k - 1n))), N(k)));
+        term = srTrunc(srMul(term, W), rel);
+        res = srAdd([res, srScale(term, coef, ZERO)]);
+      }
+    }
+    let O = rel; if (W.terms.length && W.O !== null) O = rmin(O, W.O);
+    if (!W.terms.length && W.O !== null) O = rmin(O, W.O);
+    res = srTrunc(res, O);
+    return srScale(res, ca, e0);
+  }
+  // коэффициенты Маклорена известных функций в нуле
+  const TANC = [N(1), N(1, 3), N(2, 15), N(17, 315), N(62, 2835), N(1382, 155925), N(21844, 6081075), N(929569, 638512875)];
+  const ASINC = [N(1), N(1, 6), N(3, 40), N(5, 112), N(35, 1152), N(63, 2816), N(231, 13312), N(143, 10240)];
+  function mac(f, k) {                // коэффициент при uᵏ в разложении f(u) около u = 0
+    const kk = Number(k), odd = kk % 2 === 1, m = (kk - 1) / 2, sg = m % 2 === 0 ? 1n : -1n;
+    switch (f) {
+      case 'exp': return N(1n, fact(kk));
+      case 'sin': return odd ? N(sg, fact(kk)) : ZERO;
+      case 'sinh': return odd ? N(1n, fact(kk)) : ZERO;
+      case 'cos': return odd ? ZERO : N((kk / 2) % 2 === 0 ? 1n : -1n, fact(kk));
+      case 'cosh': return odd ? ZERO : N(1n, fact(kk));
+      case 'arctan': return odd ? N(sg, kk) : ZERO;
+      case 'tan': return odd ? (TANC[m] || null) : ZERO;
+      case 'tanh': return odd ? (TANC[m] ? nmul(TANC[m], N(sg)) : null) : ZERO;
+      case 'arcsin': return odd ? (ASINC[m] || null) : ZERO;
+      case 'ln1': return kk === 0 ? ZERO : N(kk % 2 ? 1n : -1n, kk);        // ln(1+u)
+    }
+    return undefined;
+  }
+  const dcache = new Map();
+  function derAt(f, u0, k) {          // f⁽ᵏ⁾(u0)/k! через символьное дифференцирование
+    const id = f + '|' + key(u0) + '|' + k;
+    if (dcache.has(id)) return dcache.get(id);
+    let d = FN(f, X); for (let i = 0; i < k; i++) { d = S(diff(d)); if (size(d) > 3000) throw new Error('Слишком громоздко'); }
+    const v = S(MUL([subs(d, u0), N(1n, fact(k))]));
+    if (!isFinite(evalNode(v, 0))) throw new Error('Функция не раскладывается в этой точке');
+    dcache.set(id, v); return v;
+  }
+  function srFn(f, u, K) {
+    if (u.terms.length && rc(u.terms[0].e, ZERO) < 0) throw new Error('Аргумент функции уходит в ∞ — сделайте замену');
+    let u0 = ZERO, W = u;
+    if (u.terms.length && rc(u.terms[0].e, ZERO) === 0) { u0 = u.terms[0].c; W = SR(u.terms.slice(1), u.O); }
+    const vW = lead(W);
+    if (vW !== null && rc(vW, ZERO) <= 0) throw new Error('мало точности');
+    // какую функцию раскладываем по степеням W и с какими коэффициентами
+    let pre = ONE, g = f, z = W, coefAt = null;
+    const isZ = zc(u0);
+    if (f === 'ln') {
+      if (isZ) throw new Error('ln(0) — предел не по Тейлору');
+      pre = null; g = 'ln1'; z = srScale(W, S(POW(u0, MONE)), ZERO);       // ln u0 + ln(1 + W/u0)
+    } else if (f === 'exp' && !isZ) { pre = S(FN('exp', u0)); g = 'exp'; }
+    if (f === 'sin' || f === 'cos') {
+      if (!isZ) {                     // sin(u0+W) = sin u0·cos W + cos u0·sin W
+        const sW = srFn('sin', W, K), cW = srFn('cos', W, K);
+        const a = S(FN(f, u0)), b = S(FN(f === 'sin' ? 'cos' : 'sin', u0));
+        return srAdd([srScale(f === 'sin' ? cW : cW, a, ZERO), srScale(sW, f === 'sin' ? b : S(MUL([MONE, b])), ZERO)]);
+      }
+    }
+    const useMac = (g === 'ln1') || (isZ && mac(g, 1) !== undefined) || (f === 'exp');
+    if (f === 'arccos' && isZ) { const r = srFn('arcsin', u, K); return srAdd([srConst(S(MUL([HALF, CPI]))), srScale(r, MONE, ZERO)]); }
+    if (f === 'arccot' && isZ) { const r = srFn('arctan', u, K); return srAdd([srConst(S(MUL([HALF, CPI]))), srScale(r, MONE, ZERO)]); }
+    if (f === 'abs') {
+      if (isZ) throw new Error('|·| около нуля — разберите знак вручную');
+      return srScale(u, evalNode(u0, 0) < 0 ? MONE : ONE, ZERO);
+    }
+    let res = SR([], null), term = srConst(ONE);
+    const zv = lead(z);
+    let kmax = 0;
+    for (let k = 0; k < 40; k++) {
+      if (k > 0 && (zv === null || rc(nmul(N(k), zv), K) >= 0)) break;
+      let a;
+      if (useMac) { a = mac(g, k); if (a === null) throw new Error('Нужно слишком много членов'); }
+      else a = derAt(f, u0, k);
+      if (k > 0) term = srTrunc(srMul(term, z), K);
+      if (!zc(a)) res = srAdd([res, srScale(term, a, ZERO)]);
+      kmax = k;
+    }
+    let O = K;
+    if (zv !== null) O = rmin(O, nmul(N(kmax + 1), zv));
+    if (z.O !== null) O = rmin(O, z.O);
+    res = srTrunc(SR(res.terms, O), O);
+    if (pre === null) res = srAdd([srConst(S(FN('ln', u0))), res]);
+    else if (!isVal(pre, 1)) res = srScale(res, pre, ZERO);
+    return res;
+  }
+  let REC = null;                     // запись разложений блоков для показа решения
+  function ser(n, K) {
+    const r = ser0(n, K);
+    if (REC && (n.t === 'fn' || n.t === 'pow') && hasX(n)) {
+      const k = key(n), o = REC.get(k);
+      if (!o || rc(K, o.K) > 0) REC.set(k, { s: r, K });
+    }
+    return r;
+  }
+  function ser0(n, K) {
+    switch (n.t) {
+      case 'num': case 'const': return srConst(n);
+      case 'var': return SR([{ e: ONE, c: ONE }], null);
+      case 'add': return srTrunc(srAdd(n.a.map(c => ser(c, K))), K);
+      case 'mul': {
+        let req = n.a.map(() => K), parts = null;
+        for (let it = 0; it < 4; it++) {
+          parts = n.a.map((c, i) => ser(c, req[i]));
+          const vs = parts.map(lead);
+          if (vs.some(v => v === null)) break;
+          const tot = vs.reduce((s, v) => nadd(s, v), ZERO);
+          const need = vs.map(v => nadd(K, nneg(nadd(tot, nneg(v)))));
+          let more = false;
+          need.forEach((q, i) => { if (parts[i].O !== null && rc(parts[i].O, q) < 0 && rc(q, req[i]) > 0) { req[i] = q; more = true; } });
+          if (!more) break;
+        }
+        return srTrunc(parts.reduce((p, c) => srMul(p, c)), K);
+      }
+      case 'pow': {
+        if (hasX(n.e)) return ser(FN('exp', MUL([n.e, FN('ln', n.b)])), K);
+        const al = S(n.e);
+        if (!isNum(al)) return ser(FN('exp', MUL([al, FN('ln', n.b)])), K);
+        let Kb = K, b = ser(n.b, Kb);
+        for (let it = 0; it < 3; it++) {
+          const v = lead(b); if (v === null) break;
+          const need = nadd(K, nmul(v, nadd(ONE, nneg(al))));     // O_b ≥ K + v(1 − α)
+          if (b.O === null || rc(b.O, need) >= 0 || rc(need, Kb) <= 0) break;
+          Kb = need; b = ser(n.b, Kb);
+        }
+        if (!b.terms.length && rc(al, ZERO) < 0 && b.O !== null) {       // знаменатель «пустой» — поднимаем точность
+          for (let j = 1; j <= 6 && !b.terms.length; j++) { Kb = nadd(Kb, N(2)); b = ser(n.b, Kb); }
+        }
+        return srTrunc(srPow(b, al, K), K);
+      }
+      case 'fn': {
+        if (n.f === 'cot') return ser(MUL([FN('cos', n.u), POW(FN('sin', n.u), MONE)]), K);
+        if (n.f === 'tan' && n.u.t !== 'var') { const u0 = S(subs(n.u, ZERO)); const c = evalNode(u0, 0); if (isFinite(c) && Math.abs(Math.cos(c)) < 1e-9) return ser(MUL([FN('sin', n.u), POW(FN('cos', n.u), MONE)]), K); }
+        return srTrunc(srFn(n.f, ser(n.u, K), K), K);
+      }
+    }
+    throw new Error('Не умею раскладывать');
+  }
+  // старший член ряда с нужной точностью
+  function serLead(n, maxK) {
+    let last = null;
+    for (let K = 2; K <= (maxK || 18); K += 2) {
+      let s;
+      try { s = ser(n, N(K)); } catch (e) { if (e.message === 'мало точности') continue; throw e; }
+      last = s;
+      if (s.terms.length) return s;
+    }
+    if (last && !last.terms.length) throw new Error('Похоже, выражение ≡ 0');
+    throw new Error('Не удалось разложить');
+  }
+
+  /* ---------- вывод ряда ---------- */
+  function srHTML(s, V, upto, noO) {     // V — узел переменной (x или t)
+    const ts = s.terms.filter(t => upto === undefined || upto === null || rc(t.e, upto) <= 0);
+    const list = ts.map(t => {
+      const node = S(MUL([t.c, POW(V, t.e)]));
+      const sp = splitSign(node);
+      return { neg: sp.neg, h: R(sp.body) };
+    });
+    let h = signed(list) || '0';
+    const oe = upto !== undefined && upto !== null ? upto : s.O;
+    if (!noO && oe !== null) h += OP('+') + '<i>o</i>' + par(isVal(oe, 0) ? '1' : R(S(POW(V, oe))));
+    return h;
+  }
+  const srLeadNode = (s, V) => S(MUL([s.terms[0].c, POW(V, s.terms[0].e)]));
+
+  // блоки, которые надо разложить: функции и дробные/отрицательные степени
+  function blocks(n, out) {
+    if (!hasX(n)) return out;
+    if (n.t === 'fn') { out.push(n); return out; }
+    if (n.t === 'pow') {
+      if (hasX(n.e) || !isInt(S(n.e)) || (n.b.t !== 'var' && !isNum(S(n.e)))) { out.push(n); return out; }
+      if (n.b.t !== 'var' && n.b.t !== 'add') blocks(n.b, out);
+      else if (n.b.t === 'add') { n.b.a.forEach(c => blocks(c, out)); }
+      return out;
+    }
+    if (n.t === 'add' || n.t === 'mul') n.a.forEach(c => blocks(c, out));
+    return out;
+  }
+
+  function toExp(n) {                 // u^v с x в показателе → e^(v·ln u), чтобы экспоненты склеились
+    switch (n.t) {
+      case 'add': return ADD(n.a.map(toExp));
+      case 'mul': return MUL(n.a.map(toExp));
+      case 'pow': return hasX(n.e) ? FN('exp', MUL([toExp(n.e), FN('ln', toExp(n.b))])) : POW(toExp(n.b), n.e);
+      case 'fn': return FN(n.f, toExp(n.u));
+      default: return n;
+    }
+  }
+  function limit(f, a) {                // a: {kind:'num', node} | {kind:'inf', sign:±1}
+    srFrac = false; dcache.clear();
+    f = S(f);
+    let g, V = X, sub = null, side = '';
+    if (a.kind === 'inf') {
+      g = S(subs(f, a.sign > 0 ? POW(X, MONE) : MUL([MONE, POW(X, MONE)])));
+      V = T_; sub = '<i>t</i> = ' + (a.sign > 0 ? '' : '−') + frac('1', '<i>x</i>') + ', <i>t</i> → 0<sup>+</sup>';
+    } else if (!isVal(S(a.node), 0)) {
+      g = S(subs(f, ADD([X, a.node])));
+      V = T_; sub = '<i>t</i> = <i>x</i>' + OP('−') + wm(S(a.node)) + ', <i>t</i> → 0';
+    } else g = f;
+    const gE = S(toExp(g));
+    const s = serLead(gE);
+    const oneSide = a.kind === 'inf' || srFrac || s.terms.some(t => t.e.q !== 1n);
+    const c = s.terms[0].c, e = s.terms[0].e, cv = evalNode(c, 0);
+    let ans, ansH, kind;
+    if (rc(e, ZERO) > 0) { ans = ZERO; ansH = '0'; kind = 'zero'; }
+    else if (rc(e, ZERO) === 0) { ans = c; ansH = R(c); kind = 'num'; }
+    else {
+      const sg = cv > 0 ? 1 : -1;
+      if (oneSide || (e.q === 1n && e.p % 2n === 0n)) { ansH = (sg > 0 ? '+' : '−') + '∞'; kind = 'inf'; }
+      else { ansH = '∞'; kind = 'inf2'; side = 'слева ' + (sg > 0 ? '−' : '+') + '∞, справа ' + (sg > 0 ? '+' : '−') + '∞ — двустороннего предела нет'; }
+    }
+    // ---- решение ----
+    const W = n => S(subs(n, V === X ? X : T_));      // показать в нужной переменной
+    const steps = [];
+    if (sub) steps.push({ cap: 'Замена', h: sub });
+    if (sub) steps.push({ cap: 'После замены', h: R(W(g)) });
+    // числитель / знаменатель
+    let num = g, den = null;
+    if (g.t === 'mul') {
+      const nf = [], df = [];
+      g.a.forEach(q => { if (q.t === 'pow' && isNum(q.e) && q.e.p < 0n && hasX(q.b)) df.push(S(POW(q.b, nneg(q.e)))); else nf.push(q); });
+      if (df.length) { num = nf.length ? S(MUL(nf)) : ONE; den = df.length === 1 ? df[0] : S(MUL(df)); }
+    }
+    let sN = null, sD = null;
+    try {
+      if (den) { sD = serLead(den); sN = ser(num, nadd(lead(sD), nadd(e, ONE))); if (!sN.terms.length) sN = serLead(num); }
+    } catch (er) { sN = sD = null; }
+    const upN = den && sN && sN.terms.length ? sN.terms[0].e : e;
+    // разложения блоков (те, что реально использовались при подсчёте)
+    REC = new Map();
+    try { serLead(gE); if (den) { serLead(S(toExp(den))); } } catch (er) {}
+    const rec = REC; REC = null;
+    const seen = new Set(), bl = [];
+    blocks(gE, []).forEach(b => { const k = key(b); if (!seen.has(k)) { seen.add(k); bl.push(b); } });
+    bl.slice(0, 8).forEach(b => {
+      const r = rec.get(key(b)); if (!r) return;
+      const sb = r.s;
+      if (!sb.terms.length || (sb.O === null && sb.terms.length === 1)) return;      // одночлен — раскладывать нечего
+      if (b.t === 'pow' && !hasX(b.e) && (b.b.t === 'var' || (b.b.t === 'pow' && b.b.b.t === 'var' && !hasX(b.b.e)))) return;
+      const lim0 = rmin(sb.O, r.K);
+      const shown = SR(sb.terms.filter(t => lim0 === null || rc(t.e, lim0) < 0).slice(0, 5), null);
+      if (shown.terms.length < 2) return;
+      const upto = shown.terms[shown.terms.length - 1].e;
+      try {
+        if (b.t === 'pow' && !hasX(b.e) && isNum(S(b.e)) && !isInt(S(b.e))) {     // выносим c·tᵛ из-под корня
+          const sbase = serLead(b.b), c0 = sbase.terms[0].c, v0 = sbase.terms[0].e;
+          if (!(isVal(c0, 1) && isVal(v0, 0))) {
+            const al = S(b.e);
+            let Wn = S(MUL([b.b, POW(MUL([c0, POW(X, v0)]), MONE)]));
+            try { Wn = expandAll(Wn); } catch (er) {}
+            const fac = S(MUL([POW(c0, al), POW(X, nmul(al, v0))]));
+            steps.push({ cap: 'Выносим главное из-под степени', h: R(W(b)) + ' = ' + (isVal(fac, 1) ? '' : wm(W(fac)) + DOT) + par(R(W(Wn))) + '<sup>' + R(al) + '</sup>' });
+          }
+        }
+      } catch (er) {}
+      steps.push({ cap: 'Разложение', h: R(W(b)) + ' = ' + srHTML(shown, V, upto) });
+    });
+    if (den && sN && sD) {
+      steps.push({ cap: 'Числитель', h: srHTML(sN, V, sN.terms[0].e) });
+      steps.push({ cap: 'Знаменатель', h: srHTML(sD, V, sD.terms[0].e) });
+      steps.push({ cap: 'Делим главные члены', h: frac(R(srLeadNode(sN, V)), R(srLeadNode(sD, V))) + ' = ' + R(srLeadNode(s, V)) });
+    } else {
+      steps.push({ cap: 'Всё выражение', h: srHTML(s, V, e) });
+    }
+    const vH = V === X ? '<i>x</i>' : '<i>t</i>';
+    let fin;
+    if (kind === 'zero') fin = 'главный член ' + R(srLeadNode(s, V)) + ' → 0';
+    else if (kind === 'num') fin = 'главный член — число';
+    else fin = 'главный член ' + R(srLeadNode(s, V)) + ' → ' + ansH + (side ? ' (' + side + ')' : '');
+    steps.push({ cap: fin, h: 'lim = ' + ansH, ans: true });
+    return { ans: ansH, ansNode: kind === 'num' ? ans : null, kind, side, oneSide: oneSide && a.kind !== 'inf', leadH: R(srLeadNode(s, V)), sub, steps, varH: vH };
+  }
+
+  /* ---------- логарифмическое дифференцирование y = u^v ---------- */
+  function logDiff(f) {
+    f = S(f);
+    if (f.t !== 'pow' || !hasX(f.b) || !hasX(f.e)) return null;
+    const u = f.b, v = f.e, du = Dv(u), dv = Dv(v);
+    const lnu = FN('ln', u);
+    const rhs = S(ADD([MUL([dv, lnu]), MUL([v, du, POW(u, MONE)])]));
+    const vH = wv(v), uH = isAtomArg(u) ? R(u) : par(R(u));
+    return [
+      { cap: 'y = u^v: и основание, и показатель зависят от x — логарифмируем', h: I('y') + ' = ' + R(f) },
+      { cap: 'Берём ln обеих частей', h: 'ln ' + I('y') + ' = ' + vH + DOT + 'ln ' + uH },
+      { cap: 'u и v', h: I('u') + ' = ' + R(u) + ',&nbsp; ' + I('v') + ' = ' + R(v) },
+      { cap: 'u′ и v′', h: I('u') + '′ = ' + R(du) + ',&nbsp; ' + I('v') + '′ = ' + R(dv) },
+      { cap: 'Дифференцируем: (ln y)′ = y′/y, справа — производная произведения', h: frac(I('y') + '′', I('y')) + ' = ' + I('v') + '′' + DOT + 'ln ' + I('u') + OP('+') + I('v') + DOT + frac(I('u') + '′', I('u')) },
+      { cap: 'Подставляем', h: frac(I('y') + '′', I('y')) + ' = ' + R(rhs) },
+      { cap: 'Умножаем на y = ' + R(f), h: I('y') + '′ = ' + wm(f) + DOT + par(R(rhs)), ans: true }
+    ];
+  }
+
   root.CAS = {
-    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll,
+    parse, simplify: S, diff, derive, evalNode, toHTML: R, hasX, size, explain, chain, integrate, integChain, taylor, subs, fact, expandAll, limit, logDiff,
     nth(src, order) { return derive(parse(src), order); }
   };
   if (typeof module !== 'undefined') module.exports = root.CAS;

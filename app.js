@@ -32,19 +32,21 @@
   const MODES = {
     der: { badge: '<i>f</i>′', name: 'Производные' },
     int: { badge: '∫', name: 'Интегралы' },
-    tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' }
+    tay: { badge: '<i>T</i><sub>n</sub>', name: 'Тейлор' },
+    lim: { badge: 'lim', name: 'Пределы' }
   };
+  const FIELDS = { tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'a'] };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '' };
-  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию' };
-  const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0' };
+  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…' };
+  const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
   function renderChips() {
-    chips.hidden = mode !== 'tay';
+    chips.hidden = !FIELDS[mode];
     if (chips.hidden) return;
-    chips.innerHTML = ['f', 'x0', 'n', 'x'].map(k => {
+    chips.innerHTML = FIELDS[mode].map(k => {
       const v = k === active ? expr : fields[k];
-      const val = k === 'f' ? '' : '=' + (v ? renderExpr(v, false) : '…');
+      const val = k === 'f' ? '' : (k === 'a' ? '' : '=') + (v ? renderExpr(v, false) : '…');
       return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + CHIP[k] + val + '</button>';
     }).join('');
   }
@@ -70,7 +72,7 @@
       ['sin', 'cos', 'tg', 'ctg', 'ln'],
       ['arcsin', 'arccos', 'arctg', 'arcctg', '√'],
       ['sh', 'ch', 'th', 'eˣ', 'π'],
-      ['e', 'x', '(', ')', '⌫'],
+      ['e', 'x', '∞', ')', '⌫'],
       ['123', 'C', '=']
     ]
   };
@@ -211,12 +213,12 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
     else if (e.key === 'ArrowRight' && inPow()) press('→');
-    else if (e.key === 'Tab' && mode === 'tay') { e.preventDefault(); const o = ['f', 'x0', 'n', 'x']; setField(o[(o.indexOf(active) + 1) % 4]); }
+    else if (e.key === 'Tab' && FIELDS[mode]) { e.preventDefault(); const o = FIELDS[mode]; setField(o[(o.indexOf(active) + 1) % o.length]); }
     else if (e.key === '^') { e.preventDefault(); press('^'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       if (e.key === '/') { press('÷'); return; }
@@ -302,6 +304,7 @@
     list.innerHTML = ''; list.scrollTop = 0;
     if (mode === 'der') return goDer(f);
     if (mode === 'int') return goInt(f);
+    if (mode === 'lim') return goLim(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -364,16 +367,48 @@
   }
   const frac = (a, b) => '<span class="frac"><span class="fn">' + a + '</span><span class="fd">' + b + '</span></span>';
 
+  /* ---------- пределы (Тейлор, замена t = 1/x) ---------- */
+  let limRes = null;
+  function goLim(f) {
+    const raw = (fields.a || '0').replace(/\s/g, '');
+    let A, aH;
+    if (/^\+?∞$/.test(raw)) { A = { kind: 'inf', sign: 1 }; aH = '+∞'; }
+    else if (/^[−-]∞$/.test(raw)) { A = { kind: 'inf', sign: -1 }; aH = '−∞'; }
+    else {
+      let node; try { node = parseField(raw); if (!isFinite(CAS.evalNode(node, 0))) throw new Error('Неверная точка'); }
+      catch (e) { setField('a'); shake(e.message); return; }
+      A = { kind: 'num', node }; aH = CAS.toHTML(CAS.simplify(node));
+    }
+    let r;
+    try { r = CAS.limit(f, A); } catch (e) { setField('f'); shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
+    limRes = r;
+    const sub = r.oneSide ? '<sup>+</sup>' : '';
+    fx.innerHTML = 'lim<sub><i>x</i>→' + aH + sub + '</sub> ' + shownExpr(fields.f);
+    show(resultView); buzz([12, 30, 12]);
+    card('lim =', r.ans, { k: 'lim', tap: true, color: COLORS[3] });
+    if (r.side) card('односторонние', r.side, { delay: 0.08, color: COLORS[4] });
+    if (r.kind !== 'num') card('главный член', r.leadH, { delay: 0.12, color: '#8e8e93', cls: 'check' });
+    if (r.sub) card('замена', r.sub, { delay: 0.16, color: '#8e8e93', cls: 'check' });
+  }
+  function stepBoxes(list) {
+    return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div><div class="fx-line">' + s.h + '</div></div>').join('');
+  }
+
   /* ---------- экран решения ---------- */
   function openSteps(k) {
     let title, html;
-    if (mode === 'der' || !isNaN(+k)) {
+    if (k === 'lim') {
+      if (!limRes) return;
+      title = 'Предел — решение'; stitle.style.color = COLORS[3];
+      html = given(fx.innerHTML) + stepBoxes(limRes.steps);
+    } else if (mode === 'der' || !isNaN(+k)) {
       k = +k; const prev = derivs[k - 1], res = derivs[k];
       if (!prev || !res) return;
       title = label(k) + ' — решение'; stitle.style.color = COLORS[(k - 1) % COLORS.length];
-      let lines;
+      let lines, ld = null;
+      try { ld = CAS.logDiff(prev); } catch (e) { ld = null; }
       try { lines = CAS.chain(prev); } catch (e) { lines = ['(' + CAS.toHTML(prev) + ')′', CAS.toHTML(res)]; }
-      html = given(label(k - 1) + ' = ' + CAS.toHTML(prev)) + chainBox(lines, label(k) + ' = ');
+      html = given(label(k - 1) + ' = ' + CAS.toHTML(prev)) + (ld ? stepBoxes(ld) : chainBox(lines, label(k) + ' = '));
     } else if (k === 'int') {
       if (!intRes) return;
       title = '∫ — решение'; stitle.style.color = COLORS[1];
@@ -412,10 +447,10 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)); });
+    ['x0', 'n', 'x', 'a'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }

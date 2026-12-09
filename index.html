@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="f′(x)">
 <meta name="theme-color" content="#000000">
-<title>Калькулятор: производные, интегралы, Тейлор</title>
+<title>Калькулятор: производные, интегралы, Тейлор, пределы</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div id="device">
@@ -24,7 +24,8 @@
       <button class="mbtn" data-mode="der" style="--c:#ff9f0a"><span class="mi"><span><i>f</i>′</span></span><span class="mt">Производные</span></button>
       <button class="mbtn" data-mode="int" style="--c:#30d158"><span class="mi">∫</span><span class="mt">Интегралы</span></button>
       <button class="mbtn" data-mode="tay" style="--c:#0a84ff"><span class="mi"><span><i>T</i><sub>n</sub></span></span><span class="mt">Формула Тейлора</span></button>
-      <div id="ver">v7</div>
+      <button class="mbtn" data-mode="lim" style="--c:#bf5af2"><span class="mi lim">lim</span><span class="mt">Пределы</span></button>
+      <div id="ver">v8</div>
     </section>
 
     <!-- Экран ввода -->
@@ -54,7 +55,7 @@
 
   </div>
 </div>
-<script src="cas.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="cas.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -207,3 +207,10 @@ body.bare #menuView { min-height: 100vh; padding: 4px 4px 14px; }
 .card .lbl i { font-family: Georgia, "Times New Roman", serif; font-size: 13px; }
 .card .lbl sub { font-size: 8px; }
 .card .go { float: right; margin-top: 1px; }
+
+/* ---- v8: пределы ---- */
+#menuView { gap: 4px; }
+.mbtn { min-height: 36px; }
+.mbtn:nth-of-type(4) { animation-delay: .15s; }
+.mi.lim { font: 600 11px/1 -apple-system, system-ui, sans-serif; font-style: normal; }
+.step.final .fx-line { color: var(--green); font-weight: 600; }
