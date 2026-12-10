@@ -6,7 +6,7 @@
   const list = $('list'), fx = $('fx');
   const stepView = $('stepView'), steps = $('steps'), stitle = $('stitle');
   const VIEWS = [menuView, inputView, resultView, stepView];
-  function show(v) { VIEWS.forEach(x => { x.hidden = x !== v; }); scrollTo(0, 0); }
+  function show(v) { VIEWS.forEach(x => { x.hidden = x !== v; }); scrollTo(0, 0); if (v === inputView) setTimeout(fitKeys, 0); }
 
   /* ---------- масштаб «часов» под экран ---------- */
   function fit() {
@@ -15,6 +15,7 @@
     const sw = Math.min(screen.width || vw, screen.height || vh);
     const watch = vw < 420 || sw < 420;
     document.body.classList.toggle('bare', watch);
+    document.documentElement.classList.toggle('bare', watch);   // прокрутка колёсиком — у самого документа
     if (watch) { device.style.removeProperty('--s'); return; }
     const w = 184 + 24, h = 224 + 24;
     device.style.setProperty('--s', Math.min(vw / w, vh / h, 3.2).toFixed(3));
@@ -173,6 +174,18 @@
     return -1;
   }
 
+  // если клавиатура не влезает в экран (маленькие часы, строка адреса сверху) — уменьшаем высоту кнопок
+  function fitKeys() {
+    if (!document.body.classList.contains('bare') || inputView.hidden) return;
+    keypad.style.gridAutoRows = '';
+    const rows = Math.ceil(keypad.children.length / 5), H = innerHeight;
+    if (!rows || !(H > 120 && H < 400)) return;
+    if (keypad.getBoundingClientRect().bottom <= H - 2) return;      // и так влезает — ничего не меняем
+    const top = keypad.getBoundingClientRect().top + scrollY, gap = 4, pad = 16;
+    const rh = Math.floor((H - top - pad - gap * (rows - 1)) / rows);
+    if (rh < 28) { const h = Math.max(18, rh); keypad.style.gridAutoRows = h + 'px'; keypad.querySelectorAll('.key').forEach(k => { k.style.lineHeight = h + 'px'; }); }
+  }
+  addEventListener('resize', () => setTimeout(fitKeys, 50));
   function renderKeys() {
     keypad.innerHTML = '';
     let keys = PAGES[page].flat();
@@ -197,6 +210,7 @@
       b.innerHTML = (k === 'y' || k === 't') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
+    fitKeys();
   }
   function showExpr() {
     exprText.classList.toggle('ph', !expr);

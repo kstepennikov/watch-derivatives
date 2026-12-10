@@ -255,3 +255,7 @@ svg.gr .pe { fill: #30d158; } svg.gr .pi { fill: #0a84ff; } svg.gr .pz { fill: #
 .invs .fx-line b { font-weight: 600; color: #ff9f0a; }
 .invs .frac .fn, .invs .frac .fd { white-space: nowrap; }
 .mbtn:nth-of-type(9) { animation-delay: .4s; }
+
+/* v17: колёсико (Digital Crown) крутит только документ — у html не должно быть overflow:hidden */
+html.bare { height: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; }
+html.bare body.bare { height: auto; min-height: 100%; overflow: visible; }
