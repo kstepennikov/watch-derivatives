@@ -538,7 +538,7 @@
     intRes = r;
     if (r) {
       buzz([12, 30, 12]);
-      card('∫ <i>f</i>(<i>x</i>) <i>dx</i> =', r.lines[r.lines.length - 1], { k: 'int', tap: r.lines.length > 1, color: COLORS[1] });
+      card('∫ <i>f</i>(<i>x</i>) <i>dx</i> =' + (r.note ? ' <span class="note-in">(' + r.note + ')</span>' : ''), r.lines[r.lines.length - 1], { k: 'int', tap: r.lines.length > 1, color: COLORS[1] });
       card('проверка', '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
     } else {
       buzz([30, 40, 30]);
