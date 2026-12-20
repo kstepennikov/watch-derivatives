@@ -65,7 +65,8 @@ function go(v){stack[stack.length-1].y=window.pageYOffset;stack.push(v);render(0
 function goBack(){if(stack.length>1){stack.pop();render(stack[stack.length-1].y||0)}}
 function html(s){
   if(s.v==='home'){let h='<h1>English · 18 texts</h1>'+`<button class="btn my" onclick="go({v:'my'})"><span class="n">★</span><span>Мои ответы Speakout (${MY.length})</span></button>`;D.forEach(x=>{h+=`<button class="btn" onclick="go({v:'menu',n:${x.n}})"><span class="n">${x.n}</span><span>${x.t}</span></button>`});return h}
-  if(s.v==='my'){let h=sub('Мои ответы')+'<h1>Speakout · мои ответы</h1>';MY.forEach((q,i)=>{h+=`<div class="card myc"><div class="q">${i+1}. ${q[0]}</div><div class="a">${q[1]}</div><div class="tr">(${q[2]})</div></div>`});return h+endbk()}
+  if(s.v==='my'){let h=sub('Мои ответы')+'<h1>Speakout · мои ответы</h1>';MY.forEach((q,i)=>{h+=`<button class="btn my" onclick="go({v:'myq',i:${i}})"><span class="n">${i+1}</span><span>${q[0]}</span></button>`});return h+endbk()}
+  if(s.v==='myq'){const i=s.i,q=MY[i];let h=sub('Мои ответы · '+(i+1))+`<div class="card myc"><div class="q">${i+1}. ${q[0]}</div><div class="a">${q[1]}</div><div class="tr">(${q[2]})</div></div>`;if(i+1<MY.length)h+=`<button class="btn my" onclick="stack[stack.length-1]={v:'myq',i:${i+1}};render(0)"><span class="n">›</span><span>${i+2}. ${MY[i+1][0]}</span></button>`;return h+endbk()}
   const x=D[s.n-1];
   if(s.v==='menu'){let h=sub('Text '+x.n)+`<h1>${x.n}. ${x.t}</h1>`;[['mini','1'],['ret','2'],['qa','3'],['lex','4'],['full','5']].forEach(([k,i])=>{h+=`<button class="btn m" onclick="go({v:'page',n:${x.n},k:'${k}'})"><span class="n">${i}</span><span>${T[k]}</span></button>`});return h+endbk()}
   const k=s.k;let h=sub(x.n+'. '+T[k])+`<h1>${x.t}</h1>`;
