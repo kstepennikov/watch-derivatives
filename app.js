@@ -661,6 +661,9 @@
   function chainBox(lines, lhs) {
     return '<div class="step chain">' + lines.map((h, i) =>
       h.charAt(0) === '\u0001' ? '<div class="fx-line expl">' + h.slice(1) + '</div>' :
+      h.charAt(0) === '\u0002' ? '<div class="fx-line aux first"><span class="auxk">вспомогательный:</span> ' + h.slice(1) + '</div>' :
+      h.charAt(0) === '\u0003' ? '<div class="fx-line aux"><span class="eqs">=</span> ' + h.slice(1) + '</div>' :
+      h.charAt(0) === '\u0005' ? '<div class="fx-line aux expl">' + h.slice(1) + '</div>' :
       '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? lhs : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
   }
   function closeSteps() {

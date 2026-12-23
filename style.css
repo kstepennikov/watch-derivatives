@@ -267,3 +267,8 @@ html.bare body.bare { height: auto; min-height: 100%; overflow: visible; }
 .fx-line.expl .how { display: inline; color: #ffd60a; }
 .cases { display: inline-flex; flex-direction: column; gap: 3px; padding-left: 7px; border-left: 2px solid #ffd60a; border-radius: 6px; vertical-align: middle; }
 .cases .cs { white-space: normal; }
+.fx-line.aux { margin-left: 8px; padding-left: 7px; border-left: 2px solid #5e5ce6; font-size: 0.9em; }
+.fx-line.aux.first { margin-top: 6px; }
+.fx-line.aux .auxk { display: block; font-size: 0.72em; color: #a5a3ff; }
+.fx-line.aux.expl { font-size: 0.7em; color: #c7c7cc; }
+.fx-line.aux.expl .how { color: #ffd60a; }
