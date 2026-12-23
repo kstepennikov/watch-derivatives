@@ -659,6 +659,7 @@
   const given = h => '<div class="step given"><div class="fx-line">' + h + '</div></div>';
   function chainBox(lines, lhs) {
     return '<div class="step chain">' + lines.map((h, i) =>
+      h.charAt(0) === '\u0001' ? '<div class="fx-line expl">' + h.slice(1) + '</div>' :
       '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? lhs : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
   }
   function closeSteps() {
