@@ -310,3 +310,11 @@ svg.pl { left: .06em; } svg.pp { right: .06em; }
 .frac.wrapf > .fn, .frac.wrapf > .fd { white-space: normal; }
 .sl { flex-wrap: wrap; row-gap: 4px; }
 .nb .frac.wrapf wbr.lw, .nb.loose .frac.wrapf wbr.lw { display: inline; }
+
+/* ---- v27: «кратко» и фоновый поиск ---- */
+#briefBtn { flex: none; border: 0; border-radius: 10px; height: 22px; padding: 0 9px; background: #2c2c2e; color: #ebebf5; font: 600 11px/22px -apple-system, system-ui, sans-serif; cursor: pointer; }
+#briefBtn[hidden] { display: none; }
+#briefBtn:active { transform: scale(.92); }
+.brief .fx-line.expl:not(.keep) { display: none; }
+.wait { height: 3px; margin: 8px 0 4px; border-radius: 2px; background: linear-gradient(90deg, #2c2c2e 0 35%, var(--green) 50%, #2c2c2e 65% 100%) 0 0 / 220% 100%; animation: wait 1.1s linear infinite; }
+@keyframes wait { from { background-position: 110% 0; } to { background-position: -110% 0; } }

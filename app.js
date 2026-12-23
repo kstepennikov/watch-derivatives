@@ -534,10 +534,40 @@
   function goInt(f) {
     fx.innerHTML = '∫ ' + shownExpr(fields.f) + ' <i>dx</i>';
     show(resultView);
+    stopSearch(); CAS.DBG.ms = 0;                     // сразу — первое найденное решение, короткое ищем в фоне
     let r = null; try { r = CAS.integChain(f); } catch (e) { r = null; }
+    CAS.DBG.ms = 1200;
+    showInt(f, r);
+    if (r && r.lines.length > 5) startSearch(f, r);
+  }
+  /* ---- поиск самого короткого пути ---- */
+  let wk = null, wkId = 0, wkT = 0, pending = false, waiting = false;
+  function stopSearch() { pending = waiting = false; clearTimeout(wkT); if (wk) { try { wk.terminate(); } catch (e) {} wk = null; } }
+  function searchDone(f, r0, r) {
+    const wait = waiting; stopSearch();
+    if (r && r.lines && r.lines.join() !== r0.lines.join()) {
+      const vis = stepView.hidden || wait;
+      if (vis) { list.innerHTML = ''; showInt(f, r, true); if (!resultView.hidden) MathFit.run(list); }
+    }
+    if (wait) openSteps('int');
+  }
+  function slow(f, r0) { let r = null; CAS.DBG.ms = 1500; try { r = CAS.integChain(f); } catch (e) { r = null; } searchDone(f, r0, r); }
+  function startSearch(f, r0) {
+    const id = ++wkId; pending = true;
+    try {
+      wk = new Worker('worker.js?v=27');
+      wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
+      wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
+      wk.postMessage({ id, f, ms: 5000 });
+      wkT = setTimeout(() => { if (pending && id === wkId) searchDone(f, r0, null); }, 9000);
+    } catch (e) { wk = null; }
+    openWait = () => { waiting = true; if (!wk) setTimeout(() => slow(f, r0), 60); };
+  }
+  let openWait = () => {};
+  function showInt(f, r, quiet) {
     intRes = r;
     if (r) {
-      buzz([12, 30, 12]);
+      if (!quiet) buzz([12, 30, 12]);
       card('∫ <i>f</i>(<i>x</i>) <i>dx</i> =' + (r.note ? ' <span class="note-in">(' + r.note + ')</span>' : ''), r.lines[r.lines.length - 1], { k: 'int', tap: r.lines.length > 1, color: COLORS[1] });
       card('проверка', r.checkH || '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
     } else {
@@ -618,6 +648,12 @@
   }
 
   /* ---------- экран решения ---------- */
+  const briefBtn = $('briefBtn'); let brief = false;
+  try { brief = localStorage.getItem('brief') === '1'; } catch (e) {}
+  briefBtn.addEventListener('click', () => { brief = !brief; buzz(8); try { localStorage.setItem('brief', brief ? '1' : '0'); } catch (e) {} openSteps('int'); });
+  // что остаётся в режиме «кратко»: замены, u и dv, разложение на дроби
+  const KEEP = /^(замена|[а-я ]*подстановк|дифференциальный бином|функция нечётна|берём|d[a-z] =|возвращаемся|раскладываем на простейшие|заносим|избавляемся|выражаем|подставляем найденные|при . =|тогда|J|дважды|ещё раз|u =)/i;
+  const expl = (h, cls) => '<div class="fx-line expl' + cls + (KEEP.test(h.replace(/<[^>]+>/g, '').trim()) ? ' keep' : '') + '">' + h + '</div>';
   function openSteps(k) {
     let title, html;
     if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv' || k === 'ser') {
@@ -639,8 +675,9 @@
       html = given(label(k - 1) + ' = ' + CAS.toHTML(prev)) + (ld ? stepBoxes(ld) : chainBox(lines, label(k) + ' = '));
     } else if (k === 'int') {
       if (!intRes) return;
-      title = '∫ — решение'; stitle.style.color = COLORS[1];
-      html = chainBox(intRes.lines, '');
+      stitle.style.color = COLORS[1]; title = '∫';
+      if (pending) { title = '∫ — решение'; html = '<div class="step"><div class="cap">Ищу самое короткое решение…</div><div class="wait"></div></div>'; openWait(); }
+      else html = '<div class="' + (brief ? 'brief' : '') + '">' + chainBox(intRes.lines, '') + '</div>';
     } else if (k === 'tay') {
       if (!tayRes) return;
       const { T, n, x0H } = tayRes;
@@ -652,7 +689,8 @@
         frac('<i>f</i><sup>(' + n + ')</sup>(<i>x</i><sub>0</sub>)', n + '!') + T.baseH + '<sup>' + n + '</sup>';
       html += chainBox([gen.replace(/^.*? = /, ''), T.poly], '<i>T</i><sub>' + n + '</sub>(<i>x</i>) = ');
     } else return;
-    listScroll = bare() ? scrollY : list.scrollTop;
+    if (stepView.hidden) listScroll = bare() ? scrollY : list.scrollTop;
+    briefBtn.hidden = k !== 'int' || pending; briefBtn.textContent = brief ? 'подробно' : 'кратко';
     stitle.innerHTML = title; steps.innerHTML = html;
     [...steps.children].forEach((el, i) => el.style.setProperty('--d', (i * 0.05) + 's'));
     show(stepView); steps.scrollTop = 0; MathFit.run(steps);
@@ -660,13 +698,14 @@
   const given = h => '<div class="step given"><div class="fx-line">' + h + '</div></div>';
   function chainBox(lines, lhs) {
     return '<div class="step chain">' + lines.map((h, i) =>
-      h.charAt(0) === '\u0001' ? '<div class="fx-line expl">' + h.slice(1) + '</div>' :
+      h.charAt(0) === '\u0001' ? expl(h.slice(1), '') :
       h.charAt(0) === '\u0002' ? '<div class="fx-line aux first l' + h.charAt(1) + '"><span class="auxk">вспомогательный:</span> ' + h.slice(2) + '</div>' :
       h.charAt(0) === '\u0003' ? '<div class="fx-line aux l' + h.charAt(1) + '"><span class="eqs">=</span> ' + h.slice(2) + '</div>' :
-      h.charAt(0) === '\u0005' ? '<div class="fx-line aux expl l' + h.charAt(1) + '">' + h.slice(2) + '</div>' :
+      h.charAt(0) === '\u0005' ? expl(h.slice(2), ' aux l' + h.charAt(1)) :
       '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? lhs : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
   }
   function closeSteps() {
+    waiting = false;
     show(resultView);
     if (bare()) scrollTo(0, listScroll); else list.scrollTop = listScroll;
   }

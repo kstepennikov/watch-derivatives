@@ -157,6 +157,7 @@ window.MathFit = (function () {
   function width(line) { const s = getComputedStyle(line); return line.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); }
   function line(el) {
     if (el.dataset.mf || el.classList.contains('rule') && !el.querySelector('.frac,.rad')) return;
+    if (!el.clientWidth) return;
     el.dataset.mf = '1';
     if (el.querySelector('svg.gr,.sl,table')) return;
     roots(el);

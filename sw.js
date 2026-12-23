@@ -1,6 +1,6 @@
 // офлайн-кэш: после первого открытия с интернетом приложение открывается и без сети
-const CACHE = 'fx-v26';
-const FILES = ['./', './index.html', './style.css', './cas.js', './mathfit.js', './app.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'fx-v27';
+const FILES = ['./', './index.html', './style.css', './cas.js', './mathfit.js', './app.js', './worker.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
