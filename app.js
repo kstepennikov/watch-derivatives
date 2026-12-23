@@ -542,8 +542,8 @@
       card('проверка', r.checkH || '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
     } else {
       buzz([30, 40, 30]);
-      let ne = false; try { ne = CAS.nonElem(f); } catch (e) { ne = false; }
-      card('∫ <i>f</i>(<i>x</i>) <i>dx</i>', ne ? '«Неберущийся» интеграл: первообразная существует, но не выражается через элементарные функции' : 'Не нашёл первообразную в элементарных функциях', { cls: 'error' });
+      let why = null; try { why = CAS.whyNot(f); } catch (e) { why = null; }
+      card('∫ <i>f</i>(<i>x</i>) <i>dx</i>', why ? '«Неберущийся» интеграл: ' + why : 'Не смог найти первообразную. Это не доказывает, что она не берётся — калькулятор просто не знает подходящего приёма', { cls: 'error' });
     }
   }
 
@@ -661,9 +661,9 @@
   function chainBox(lines, lhs) {
     return '<div class="step chain">' + lines.map((h, i) =>
       h.charAt(0) === '\u0001' ? '<div class="fx-line expl">' + h.slice(1) + '</div>' :
-      h.charAt(0) === '\u0002' ? '<div class="fx-line aux first"><span class="auxk">вспомогательный:</span> ' + h.slice(1) + '</div>' :
-      h.charAt(0) === '\u0003' ? '<div class="fx-line aux"><span class="eqs">=</span> ' + h.slice(1) + '</div>' :
-      h.charAt(0) === '\u0005' ? '<div class="fx-line aux expl">' + h.slice(1) + '</div>' :
+      h.charAt(0) === '\u0002' ? '<div class="fx-line aux first l' + h.charAt(1) + '"><span class="auxk">вспомогательный:</span> ' + h.slice(2) + '</div>' :
+      h.charAt(0) === '\u0003' ? '<div class="fx-line aux l' + h.charAt(1) + '"><span class="eqs">=</span> ' + h.slice(2) + '</div>' :
+      h.charAt(0) === '\u0005' ? '<div class="fx-line aux expl l' + h.charAt(1) + '">' + h.slice(2) + '</div>' :
       '<div class="fx-line' + (i === lines.length - 1 ? ' ans' : '') + '">' + (i === 0 ? lhs : '<span class="eqs">=</span> ') + h + '</div>').join('') + '</div>';
   }
   function closeSteps() {
