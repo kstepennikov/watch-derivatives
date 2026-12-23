@@ -555,7 +555,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=28');
+      wk = new Worker('worker.js?v=29');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -652,7 +652,7 @@
   try { brief = localStorage.getItem('brief') === '1'; } catch (e) {}
   briefBtn.addEventListener('click', () => { brief = !brief; buzz(8); try { localStorage.setItem('brief', brief ? '1' : '0'); } catch (e) {} openSteps('int'); });
   // что остаётся в режиме «кратко»: замены, u и dv, разложение на дроби
-  const KEEP = /^(замена|[а-я ]*подстановк|дифференциальный бином|функция нечётна|берём|d[a-z] =|возвращаемся|раскладываем на простейшие|заносим|избавляемся|выражаем|подставляем найденные|при . =|тогда|J|дважды|ещё раз|u =)/i;
+  const KEEP = /^(замена|[а-я ]*подстановк|дифференциальный бином|функция нечётна|берём|d[a-z] =|возвращаемся|раскладываем на простейшие|заносим|избавляемся|выражаем|подставляем найденные|при . =|тогда|J|дважды|ещё раз|u =|полный квадрат|раскрываем модул|при .{1,14}: ∫|постоянн|под корнем полный|готовим|первый случай|второй случай|основное тождество)/i;
   const expl = (h, cls) => '<div class="fx-line expl' + cls + (KEEP.test(h.replace(/<[^>]+>/g, '').trim()) ? ' keep' : '') + '">' + h + '</div>';
   function openSteps(k) {
     let title, html;
