@@ -24,9 +24,11 @@
 
   /* ---------- «реакции»: вибро + анимации ---------- */
   const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  let shakeT = 0;
   function shake(msg) {
-    buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err');
-    exprText.textContent = msg; exprText.classList.add('ph'); setTimeout(showExpr, 1500);
+    msg = String(msg).replace('Неожиданный знак «*»', 'Лишний знак умножения').replace(/Неожиданный знак «(.)»/, 'Лишний знак $1');
+    buzz([30, 40, 30]); display.classList.remove('err'); void display.offsetWidth; display.classList.add('err', 'msg');
+    exprText.textContent = msg; exprText.classList.add('ph'); clearTimeout(shakeT); shakeT = setTimeout(showExpr, 3000);
   }
 
   /* ---------- режимы и поля ввода ---------- */
@@ -129,6 +131,7 @@
       else if (c === '»') out += '</span></span>';
       else if (c === 'x' || c === 'y') out += '<i>' + c + '</i>';
       else if (c === 't' && !/[a-z]/.test(s[i - 1] || '') && !/[a-z]/.test(nx || '')) out += '<i>t</i>';
+      else if (c === '×') out += '<span class="mulop">·</span>';
       else out += esc(c);
     }
     if (caret) { if (/[{«¦]$/.test(s)) out += SLOT; out += '<span class="caret"></span>'; }
@@ -213,13 +216,23 @@
     fitKeys();
   }
   function showExpr() {
+    clearTimeout(shakeT);
+    display.classList.remove('msg');
     exprText.classList.toggle('ph', !expr);
     if (expr) exprText.innerHTML = renderExpr(expr, true); else exprText.textContent = (PHM[mode] && PHM[mode][active]) || PH[active] || 'f(x)';
     display.classList.toggle('integral', mode === 'int' && active === 'f');
     exprText.scrollLeft = exprText.scrollWidth;
     updatePowKey(); renderChips();
   }
+  // × там, где умножать нечего («cos(×)», «2×)»), — это промах мимо буквы x
+  const fixMul = s => { let q; do { q = s; s = s.replace(/(^|[({«¦+−÷×])×/g, '$1x').replace(/×(?=[)}»¦+÷{]|$)/g, 'x'); } while (q !== s); return s; };
+  const isX = () => mode !== 'par';
   function press(k) {
+    display.classList.remove('err');
+    if (isX()) {
+      if (k === '×' && (!expr || /[({«¦+−÷×]$/.test(expr))) k = 'x';
+      else if (/×$/.test(expr) && [')', '→', '+', '÷', '^', '='].includes(k)) expr = expr.slice(0, -1) + 'x';
+    }
     if (k === 'ƒ') { page = 'fn'; renderKeys(); return; }
     if (k === '123') { page = 'main'; renderKeys(); return; }
     if (k === 'C') { expr = ''; showExpr(); return; }
@@ -364,6 +377,7 @@
   });
 
   function go() {
+    if (isX()) expr = fixMul(expr);
     fields[active] = expr;
     if (!fields.f) { if (active !== 'f') setField('f'); shake('Введите f(x)'); return; }
     let f;
@@ -555,7 +569,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=29');
+      wk = new Worker('worker.js?v=30');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
