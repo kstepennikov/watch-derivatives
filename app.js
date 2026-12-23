@@ -96,11 +96,11 @@
       ['arcsin', 'arccos', 'arctg', 'arcctg', 'eˣ'],
       ['√', '∛', '∜', '⁵√', 'π'],
       ['sh', 'ch', 'th', 'e', '∞'],
-      ['x', '(', ')', '−', '⌫'],
+      ['|x|', '(', ')', '−', '⌫'],
       ['123', 'C', '=']
     ]
   };
-  const INSERT = { 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(', '∛': '∛(', '∜': '∜(', '⁵√': '⁵√(',
+  const INSERT = { '|x|': 'abs(', 'sin': 'sin(', 'cos': 'cos(', 'tg': 'tg(', 'ctg': 'ctg(', 'ln': 'ln(', 'eˣ': 'e{', '√': '√(', '∛': '∛(', '∜': '∜(', '⁵√': '⁵√(',
     'arcsin': 'arcsin(', 'arccos': 'arccos(', 'arctg': 'arctg(', 'arcctg': 'arcctg(', 'sh': 'sh(', 'ch': 'ch(', 'th': 'th(' };
   let page = 'main', expr = '', powKey = null, keyMode = '';
   const POW_LABEL = '<span class="pw-ico">□<sup>□</sup></span>';
@@ -229,7 +229,7 @@
         const o = matchOpen(expr, expr.length - 1);
         expr = o < 0 ? expr.slice(0, -1) : expr.slice(0, o) + expr.slice(o + 1, -1);
       }
-      else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|sin|cos|tg|ctg|ln|sh|ch|th|⁵√|∛|∜|√)\($|.$/u, '');
+      else expr = expr.replace(/(arcsin|arccos|arctg|arcctg|abs|sin|cos|tg|ctg|ln|sh|ch|th|⁵√|∛|∜|√)\($|.$/u, '');
       showExpr(); return;
     }
     if (k === '=') { go(); return; }
@@ -539,10 +539,11 @@
     if (r) {
       buzz([12, 30, 12]);
       card('∫ <i>f</i>(<i>x</i>) <i>dx</i> =' + (r.note ? ' <span class="note-in">(' + r.note + ')</span>' : ''), r.lines[r.lines.length - 1], { k: 'int', tap: r.lines.length > 1, color: COLORS[1] });
-      card('проверка', '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
+      card('проверка', r.checkH || '(' + CAS.toHTML(r.F) + ')′ = <i>f</i>(<i>x</i>) ✓', { color: '#8e8e93', delay: 0.1, cls: 'check' });
     } else {
       buzz([30, 40, 30]);
-      card('∫ <i>f</i>(<i>x</i>) <i>dx</i>', 'Не нашёл первообразную в элементарных функциях', { cls: 'error' });
+      let ne = false; try { ne = CAS.nonElem(f); } catch (e) { ne = false; }
+      card('∫ <i>f</i>(<i>x</i>) <i>dx</i>', ne ? '«Неберущийся» интеграл: первообразная существует, но не выражается через элементарные функции' : 'Не нашёл первообразную в элементарных функциях', { cls: 'error' });
     }
   }
 

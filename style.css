@@ -265,3 +265,5 @@ html.bare body.bare { height: auto; min-height: 100%; overflow: visible; }
 
 .fx-line.expl { font-size: 0.74em; color: #c7c7cc; padding-left: 6px; border-left: 2px solid #3a3a3c; margin: 2px 0 4px; }
 .fx-line.expl .how { display: inline; color: #ffd60a; }
+.cases { display: inline-flex; flex-direction: column; gap: 3px; padding-left: 7px; border-left: 2px solid #ffd60a; border-radius: 6px; vertical-align: middle; }
+.cases .cs { white-space: normal; }
