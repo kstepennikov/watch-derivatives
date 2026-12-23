@@ -275,3 +275,38 @@ html.bare body.bare { height: auto; min-height: 100%; overflow: visible; }
 .fx-line.expl br + .frac { margin-top: 2px; }
 .fx-line.expl { line-height: 1.55; }
 .fx-line.aux.l2, .fx-line.aux.l3 { margin-left: 15px; border-left-color: #ff9f0a; }
+
+/* ---- v26: вёрстка формул под часы (mathfit.js) ---- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.fx-line, .card .val { -webkit-hyphens: manual; hyphens: manual; }
+.nb { white-space: nowrap; }
+.nb.loose { white-space: normal; }
+.frac, .rad.rv, .pg, .prr { white-space: nowrap; }
+.nb wbr { display: none; }
+.nb wbr.lw { display: inline; }
+.nb .frac wbr, .nb .rad.rv wbr, .nb .pg wbr, .nb sup wbr { display: none; }
+.intg { font-size: 1.5em; line-height: 0; vertical-align: -.14em; margin-right: .04em; }
+.frac .frac { font-size: .82em; }
+.frac .frac .frac { font-size: .9em; }
+sup .frac { font-size: .9em; }
+.prr { color: #c7c7cc; }
+.rad.rv { display: inline-block; position: relative; padding-left: .58em; margin-left: .06em; }
+.rad.rv.ix1 { padding-left: .78em; }
+.rad.rv.ix2 { padding-left: 1.02em; }
+.rad.rv > .rs { font-size: 1em; }
+.rad.rv > .rb { display: inline-block; margin: 0; padding: .1em .14em 0 .1em; line-height: 1.2; border-top: 1.4px solid currentColor; }
+.rad.rv > .rb > .frac { margin-top: .08em; }
+svg.rsv, svg.pl, svg.pp { position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4px; stroke-linejoin: round; stroke-linecap: round; }
+svg.rsv { right: auto; left: 0; top: .7px; width: .58em; height: calc(100% - 1.4px); }
+.rad.rv.ix1 > .rs > svg.rsv { left: .2em; }
+.rad.rv.ix2 > .rs > svg.rsv { left: .44em; }
+.rx { position: absolute; left: 0; top: .1em; font-size: .56em; line-height: 1; }
+.pg { display: inline-block; position: relative; padding: 0 .36em; vertical-align: baseline; line-height: 1.2; }
+.pg.ab { border-left: 1.4px solid currentColor; border-right: 1.4px solid currentColor; padding: 0 .12em; margin: 0 .1em; }
+svg.pl, svg.pp { top: 4%; height: 92%; width: .24em; }
+svg.pl { left: .06em; } svg.pp { right: .06em; }
+.fx-line sup.hi, .val sup.hi { vertical-align: 1.35em; margin-left: 0; }
+.fx-line .nb > .frac, .fx-line .t > .frac, .val .nb > .frac, .val .t > .frac { margin-top: .14em; margin-bottom: .14em; }
+.frac.wrapf > .fn, .frac.wrapf > .fd { white-space: normal; }
+.sl { flex-wrap: wrap; row-gap: 4px; }
+.nb .frac.wrapf wbr.lw, .nb.loose .frac.wrapf wbr.lw { display: inline; }

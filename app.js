@@ -6,7 +6,7 @@
   const list = $('list'), fx = $('fx');
   const stepView = $('stepView'), steps = $('steps'), stitle = $('stitle');
   const VIEWS = [menuView, inputView, resultView, stepView];
-  function show(v) { VIEWS.forEach(x => { x.hidden = x !== v; }); scrollTo(0, 0); if (v === inputView) setTimeout(fitKeys, 0); }
+  function show(v) { VIEWS.forEach(x => { x.hidden = x !== v; }); scrollTo(0, 0); if (v === inputView) setTimeout(fitKeys, 0); if (v === resultView) MathFit.run(list); }
 
   /* ---------- масштаб «часов» под экран ---------- */
   function fit() {
@@ -324,7 +324,7 @@
     const v = c.querySelector('.val'); v.innerHTML = html;
     const len = v.textContent.length; if (len > 70) v.classList.add('huge'); else if (len > 32) v.classList.add('big');
     if (!opts.tap) c.classList.add('static');
-    list.appendChild(c);
+    list.appendChild(c); if (!resultView.hidden) MathFit.run(list);
     return c;
   }
   function fmt(v) {
@@ -655,7 +655,7 @@
     listScroll = bare() ? scrollY : list.scrollTop;
     stitle.innerHTML = title; steps.innerHTML = html;
     [...steps.children].forEach((el, i) => el.style.setProperty('--d', (i * 0.05) + 's'));
-    show(stepView); steps.scrollTop = 0;
+    show(stepView); steps.scrollTop = 0; MathFit.run(steps);
   }
   const given = h => '<div class="step given"><div class="fx-line">' + h + '</div></div>';
   function chainBox(lines, lhs) {
