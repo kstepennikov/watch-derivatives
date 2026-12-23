@@ -2118,7 +2118,50 @@
       default: return n;
     }
   }
-  function limit(f, a) {                // a: {kind:'num', node} | {kind:'inf', sign:±1}
+  function limit(f, a) {
+    try { return limit0(f, a); }
+    catch (e) {
+      if (a.expand) throw e;
+      let r = null; try { r = a.kind === 'inf' ? limExpInf(S(f), a) : limSides(S(f), a); } catch (e2) { r = null; }
+      if (r) return r; throw e;
+    }
+  }
+  function limSides(f, a) {                        // e^(1/x) и т. п.: два односторонних предела
+    const node = S(a.node), p = { node, v: evalNode(node, 0) };
+    const Lm = sideLimit(f, p, -1), Lp = sideLimit(f, p, 1);
+    if (!Lm || !Lp) return null;
+    const pH = R(node), eq = limH(Lm) === limH(Lp);
+    const steps = [{ cap: 'Показатель (аргумент) уходит в ∞ при ' + I('x') + ' → ' + pH + ' — считаем односторонние пределы', h: [
+      'lim<sub><i>x</i>→' + pH + '−0</sub> ' + R(f) + ' = ' + limH(Lm),
+      'lim<sub><i>x</i>→' + pH + '+0</sub> ' + R(f) + ' = ' + limH(Lp)] }];
+    const ans = eq ? limH(Lm) : 'не существует';
+    steps.push({ cap: eq ? 'Односторонние пределы равны' : 'Односторонние пределы разные ⇒ предела нет', h: 'lim = ' + ans, ans: true });
+    return { ans, ansNode: eq && Lm.val ? Lm.val : null, kind: eq && Lm.val ? 'num' : 'inf', side: 'слева ' + limH(Lm) + ', справа ' + limH(Lp), oneSide: false, leadH: '—', sub: null, steps, varH: '<i>x</i>' };
+  }
+  // x → ±∞: выносим главную экспоненту из-под ln, экспоненты → 0 заменяем нулём
+  function limExpInf(f, a) {
+    const sg = a.sign, f2 = lnExpInf(f, sg), steps = [];
+    const flat = [];
+    const z = n => {
+      if (!hasX(n)) return n;
+      if (n.t === 'fn' && n.f === 'exp') { const l = linear(n.u); if (l && nval(l.a) * sg < 0) { flat.push(n); return ZERO; } return FN(n.f, z(n.u)); }
+      if (n.t === 'add' || n.t === 'mul') return { t: n.t, a: n.a.map(z) };
+      if (n.t === 'pow') return POW(z(n.b), z(n.e));
+      if (n.t === 'fn') return FN(n.f, z(n.u));
+      return n;
+    };
+    const f3 = S(z(f2));
+    if (!flat.length) return null;
+    const xa = '<i>x</i> → ' + (sg > 0 ? '+∞' : '−∞');
+    if (key(f2) !== key(f)) steps.push({ cap: 'Выносим главную экспоненту из-под логарифма: ln(… + e<sup><i>h</i></sup>) = <i>h</i> + ln((… + e<sup><i>h</i></sup>)·e<sup>−<i>h</i></sup>)', h: R(f) + ' = ' + R(f2) });
+    steps.push({ cap: 'При ' + xa + ': ' + [...new Map(flat.map(q => [key(q), q])).values()].map(q => R(q) + ' → 0').join(', '), h: 'lim ' + R(f2) + ' = lim ' + R(f3) });
+    let ans, kind = 'num', ansNode = null;
+    if (!hasX(f3)) { ans = R(f3); ansNode = f3; }
+    else { const r = limit0(f3, a); r.steps.forEach(s => steps.push(s)); return Object.assign(r, { steps }); }
+    steps.push({ cap: 'Получили число — это и есть предел', h: 'lim = ' + ans, ans: true });
+    return { ans, ansNode, kind, side: '', oneSide: false, leadH: ans, sub: null, steps, varH: '<i>x</i>' };
+  }
+  function limit0(f, a) {                // a: {kind:'num', node} | {kind:'inf', sign:±1}
     srFrac = false; dcache.clear();
     f = S(f);
     let g, V = X, sub = null, side = '';
@@ -3099,7 +3142,26 @@
     }
     throw new Error('мало точности');
   }
+  // ln(… + e^h + …), h → +∞:  ln u = h + ln(u·e^(−h))
+  function lnExpInf(n, sg) {
+    if (!n || !hasX(n)) return n;
+    if (n.t === 'add' || n.t === 'mul') return S({ t: n.t, a: n.a.map(c => lnExpInf(c, sg)) });
+    if (n.t === 'pow') return S(POW(lnExpInf(n.b, sg), lnExpInf(n.e, sg)));
+    if (n.t !== 'fn') return n;
+    const u = lnExpInf(n.u, sg);
+    if (n.f === 'ln' && u.t === 'add') {
+      let best = null, bk = 0;
+      u.a.forEach(t => {
+        const e = t.t === 'fn' && t.f === 'exp' ? t : t.t === 'mul' ? t.a.find(q => q.t === 'fn' && q.f === 'exp') : null;
+        const l = e && linear(e.u); if (!l) return;
+        const kk = nval(l.a) * sg; if (kk > bk) { bk = kk; best = e.u; }
+      });
+      if (best) { const v = S(expandAll(MUL([u, FN('exp', MUL([MONE, best]))]))); return S(ADD([best, FN('ln', v)])); }
+    }
+    return S(FN(n.f, u));
+  }
   function atInf(f, sg) {                      // {lim, k, b, num}
+    try { f = lnExpInf(f, sg); } catch (e) {}
     const X10 = [1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8].map(v => v * sg);
     try {
       const ts = infSeries(f, sg);
@@ -3565,7 +3627,13 @@
         }
         return '<span class="hint">(показательная функция растёт быстрее любой степени ' + Xh + ' ⇒ ' + limH(L) + ')</span>';
       }
-      if (lg) return '<span class="hint">(ln растёт медленнее любой степени ' + Xh + ' ⇒ ' + limH(L) + ')</span>';
+      if (lg) {
+        let rw = null; try { rw = lnExpInf(lg, sgNow); } catch (e) { rw = null; }
+        if (rw && key(rw) !== key(lg)) return '<span class="hint">(' + R(lg) + ' = ' + R(rw) + ' ⇒ ' + limH(L) + ')</span>';
+        const av = evalNode(lg.u, 60 * sgNow);
+        if (isFinite(av) && Math.abs(av) < 1e6) { const r = recog(av); return '<span class="hint">(' + R(lg.u) + ' → ' + (r ? R(r) : fmtN(av, 3)) + ' ⇒ ' + limH(L) + ')</span>'; }
+        return '<span class="hint">(ln растёт медленнее любой степени ' + Xh + ' ⇒ ' + limH(L) + ')</span>';
+      }
       return null;
     };
     const limLine = (lhs, xa, g, sg, L, prev) => {
