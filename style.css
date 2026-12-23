@@ -272,3 +272,5 @@ html.bare body.bare { height: auto; min-height: 100%; overflow: visible; }
 .fx-line.aux .auxk { display: block; font-size: 0.72em; color: #a5a3ff; }
 .fx-line.aux.expl { font-size: 0.7em; color: #c7c7cc; }
 .fx-line.aux.expl .how { color: #ffd60a; }
+.fx-line.expl br + .frac { margin-top: 2px; }
+.fx-line.expl { line-height: 1.55; }
