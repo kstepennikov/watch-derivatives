@@ -555,7 +555,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=27');
+      wk = new Worker('worker.js?v=28');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });

@@ -318,3 +318,6 @@ svg.pl { left: .06em; } svg.pp { right: .06em; }
 .brief .fx-line.expl:not(.keep) { display: none; }
 .wait { height: 3px; margin: 8px 0 4px; border-radius: 2px; background: linear-gradient(90deg, #2c2c2e 0 35%, var(--green) 50%, #2c2c2e 65% 100%) 0 0 / 220% 100%; animation: wait 1.1s linear infinite; }
 @keyframes wait { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+
+/* ---- v28: значки действий снова белые и кнопки полной ширины (правило .op для формул их задевало) ---- */
+.key.op { color: #fff; margin: 0; }
