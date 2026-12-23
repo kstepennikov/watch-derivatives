@@ -321,8 +321,3 @@ svg.pl { left: .06em; } svg.pp { right: .06em; }
 
 /* ---- v28: значки действий снова белые и кнопки полной ширины (правило .op для формул их задевало) ---- */
 .key.op { color: #fff; margin: 0; }
-
-/* ---- v30: умножение — точкой, чтобы не путать с x ---- */
-.mulop { font-weight: 800; margin: 0 .16em; color: #ffcc66; }
-#display.msg #exprText { font-size: 13px; line-height: 1.2; color: #fff; white-space: normal; text-align: left; }
-#display.msg #exprText::before, #display.msg #exprText::after { content: none !important; }
