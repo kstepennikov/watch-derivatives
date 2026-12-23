@@ -4878,7 +4878,7 @@
     // табличные интегралы → значения
     const hadInt = items.some(it => it.node);
     const vals = items.map(it => it.v !== undefined ? it.v : S(MUL([it.c, it.back ? subs(it.node.F, it.back) : it.node.F])));
-    if (hadInt && items.length > 1) eq(signed(vals.map(v => { const sp = splitSign(v); return { neg: sp.neg, h: wv0(sp.body, L) }; })));
+    if (hadInt && items.length > 1) eq(signed([].concat(...vals.map(v => (v.t === 'add' ? v.a : [v]).map(t => { const sp = splitSign(t); return { neg: sp.neg, h: wv0(sp.body, L) }; })))));
     let sum = niceSum(S(ADD(vals)));
     const C = aux ? '' : OP('+') + '<i>C</i>';
     { const last = out[out.length - 1]; if (last && last.k === 'eq' && last.h === RV(sum, L)) last.h += C; else eq(RV(sum, L) + C); }
