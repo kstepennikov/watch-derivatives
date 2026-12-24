@@ -57,7 +57,7 @@
   };
   let mode = 'der', active = 'f';
   const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001' };
-  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, ∞, −∞, π…', d: 'знаменатель' };
+  const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, 0+, ∞, −∞, π', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
   function renderChips() {
@@ -654,7 +654,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=33');
+      wk = new Worker('worker.js?v=34');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -712,14 +712,15 @@
   const frac = (a, b) => '<span class="frac"><span class="fn">' + a + '</span><span class="fd">' + b + '</span></span>';
 
   /* ---------- пределы (Тейлор, замена t = 1/x) ---------- */
-  let limRes = null;
+  let limRes = null, limOld = null;
   function goLim(f) {
     const raw = (fields.a || '0').replace(/\s/g, '');
-    let A, aH;
+    let A, aH, dir = 0;
     if (/^\+?∞$/.test(raw)) { A = { kind: 'inf', sign: 1 }; aH = '+∞'; }
     else if (/^[−-]∞$/.test(raw)) { A = { kind: 'inf', sign: -1 }; aH = '−∞'; }
     else {
-      let node; try { node = parseField(raw); if (!isFinite(CAS.evalNode(node, 0))) throw new Error('Неверная точка'); }
+      const sd = raw.match(/^(.+)([+−-])0?$/), pr = sd ? sd[1] : raw; if (sd) dir = sd[2] === '+' ? 1 : -1;      // 0+ и 2− — с одной стороны
+      let node; try { node = parseField(pr); if (!isFinite(CAS.evalNode(node, 0))) throw new Error('Неверная точка'); }
       catch (e) { setField('a'); shake(e.message); return; }
       A = { kind: 'num', node }; aH = CAS.toHTML(CAS.simplify(node));
     }
@@ -729,16 +730,18 @@
       catch (e) { setField('d'); shake(e.message); return; }
     }
     saveHist();
-    let r;
-    try { r = CAS.limit(f, A); } catch (e) { setField('f'); shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
-    limRes = r;
-    const sub = r.oneSide ? '<sup>+</sup>' : '';
-    fx.innerHTML = 'lim<sub><i>x</i>→' + aH + sub + '</sub> ' + (den ? frac(shownExpr(fields.f), shownExpr(fields.d)) : shownExpr(fields.f));
+    let r = null, old = null;
+    try { r = CAS.LIM.any(f, A, dir); } catch (e) { setField('f'); shake(e.message.length > 40 ? 'Не удалось' : e.message); return; }
+    if (!dir) { try { old = CAS.limit(f, A); if (!CAS.LIM.agree(old, r)) old = null; } catch (e) { old = null; } }
+    limRes = r; limOld = old && old.steps.length > 1 && old.leadH !== '—' ? old : null;
+    const one = dir || r.oneSide, sub = one ? (aH === '0' ? '' : aH) + (one > 0 ? '+0' : '−0') : aH;
+    fx.innerHTML = 'lim<sub><i>x</i>→' + sub + '</sub> ' + (den ? frac(shownExpr(fields.f), shownExpr(fields.d)) : shownExpr(fields.f));
     show(resultView); buzz([12, 30, 12]);
     card('lim =', r.ans, { k: 'lim', tap: true, color: COLORS[3] });
-    if (r.side) card('односторонние', r.side, { delay: 0.08, color: COLORS[4] });
-    if (r.kind !== 'num') card('главный член', r.leadH, { delay: 0.12, color: '#8e8e93', cls: 'check' });
-    if (r.sub) card('замена', r.sub, { delay: 0.16, color: '#8e8e93', cls: 'check' });
+    if (r.side) card('односторонние', r.side, { delay: 0.06, color: COLORS[4] });
+    if (r.tags.length) card('как решаем', r.tags.map((t, i) => (r.tags.length > 1 ? (i + 1) + ') ' : '') + t).join('<br>'), { k: 'lim', tap: true, delay: 0.1, color: COLORS[0], cls: 'pts' });
+    if (r.approx) card('примерно', '≈ ' + r.approx, { delay: 0.14, color: '#8e8e93', cls: 'check' });
+    if (limOld) card('другой способ', 'через <i>o</i>-малое', { k: 'limo', tap: true, delay: 0.18, color: '#8e8e93', cls: 'check' });
   }
   function stepBoxes(list, raw) {
     return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
@@ -767,7 +770,11 @@
     } else if (k === 'lim') {
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
-      html = given(fx.innerHTML) + stepBoxes(limRes.steps);
+      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(limRes.steps, true) + '</div>';
+    } else if (k === 'limo') {
+      if (!limOld) return;
+      title = 'Через <i>o</i>-малое'; stitle.style.color = COLORS[3];
+      html = given(fx.innerHTML) + stepBoxes(limOld.steps);
     } else if (mode === 'der' || !isNaN(+k)) {
       k = +k; const prev = derivs[k - 1], res = derivs[k];
       if (!prev || !res) return;
