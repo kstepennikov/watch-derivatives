@@ -325,3 +325,8 @@ svg.pl { left: .06em; } svg.pp { right: .06em; }
 
 /* ---- v28: значки действий снова белые и кнопки полной ширины (правило .op для формул их задевало) ---- */
 .key.op { color: #fff; margin: 0; }
+
+/* ---- v35: N(ε), ряды ---- */
+.mbtn:nth-of-type(10) { animation-delay: .45s; } .mbtn:nth-of-type(11) { animation-delay: .5s; }
+svg.gr .bd { fill: #30d158; opacity: .16; } svg.gr .pn { fill: #ff9f0a; } svg.gr .of { fill: #ff9f0a; opacity: .7; }
+.sg { font-size: 1.15em; }

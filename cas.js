@@ -59,7 +59,7 @@
           toks.push({ k: 'id', v: id }); w = w.slice(id.length);
         }
         i = j;
-      } else if ('+-*/^()'.includes(ch)) { toks.push({ k: 'op', v: ch }); i++; }
+      } else if ('+-*/^()!'.includes(ch)) { toks.push({ k: 'op', v: ch }); i++; }
       else throw new Error('Символ «' + ch + '» не поддерживается');
     }
     return toks;
@@ -96,7 +96,7 @@
       return power();
     }
     function power() {
-      const b = atom();
+      let b = atom(); while (isOp('!')) { next(); b = FN('fact', b); }
       if (isOp('^')) { next(); const e = unary(); return (b.t === 'const' && b.name === 'e') ? FN('exp', e) : POW(b, e); }
       return b;
     }
@@ -340,6 +340,7 @@
     if (f === 'exp') { if (isVal(u, 1)) return CE; if (u.t === 'fn' && u.f === 'ln') return u.u; }
     if (u.t === 'const' && u.name === 'pi') { if (f === 'sin' || f === 'tan') return ZERO; if (f === 'cos') return MONE; }
     if (f === 'abs' && isNum(u)) return u.p < 0n ? nneg(u) : u;
+    if (f === 'fact' && isInt(u) && u.p >= 0n && u.p < 40n) return N(fact(u.p));
     if (u.t === 'mul' && isNum(u.a[0]) && u.a[0].p < 0n) {
       const nu = sMul([MONE, u]);
       if (f === 'cos' || f === 'cosh' || f === 'abs') return sFn(f, nu);
@@ -407,6 +408,13 @@
   }
 
   /* ---------- численная проверка ---------- */
+  const GC = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  function gammaF(u) {                       // u! (для целых — точно, иначе Γ(u + 1))
+    if (u < 0 && Number.isInteger(u)) return NaN;
+    if (Number.isInteger(u) && u < 171) { let r = 1; for (let i = 2; i <= u; i++) r *= i; return r; }
+    if (u > 170.6) return Infinity; if (u < -0.5) return Math.PI / (Math.sin(Math.PI * (u + 1)) * gammaF(-u - 1));
+    let a = GC[0]; const t = u + 7.5; for (let i = 1; i < 9; i++) a += GC[i] / (u + i); return Math.sqrt(2 * Math.PI) * Math.pow(t, u + 0.5) * Math.exp(-t) * a;
+  }
   function evalNode(n, x) {
     switch (n.t) {
       case 'num': return Number(n.p) / Number(n.q);
@@ -428,6 +436,7 @@
           case 'arccot': return Math.PI / 2 - Math.atan(u);
           case 'sinh': return Math.sinh(u); case 'cosh': return Math.cosh(u); case 'tanh': return Math.tanh(u);
           case 'abs': return Math.abs(u);
+          case 'fact': return gammaF(u);
         }
       }
     }
@@ -532,6 +541,7 @@
     if (n.f === 'exp' && isNum(n.u) && n.u.p < 0n) { const m = nneg(n.u); return frac('1', '<i>e</i>' + (isVal(m, 1) ? '' : '<sup>' + R(m) + '</sup>')); }
     if (n.f === 'exp' && isVal(n.u, 1)) return '<i>e</i>';
     if (n.f === 'exp') return '<i>e</i><sup>' + R(n.u) + '</sup>';
+    if (n.f === 'fact') { const h = (isAtomArg(n.u) ? R(n.u) : par(R(n.u))) + '!'; return '<span class="t">' + (sup ? par(h) + '<sup>' + sup + '</sup>' : h) + '</span>'; }
     if (n.f === 'abs') return '<span class="t">|' + R(n.u) + '|' + (sup ? '<sup>' + sup + '</sup>' : '') + '</span>';
     if (n.f === 'ln' && n.u.t === 'fn' && n.u.f === 'abs' && alwaysPos(n.u.u)) return '<span class="t">ln' + (sup ? '<sup>' + sup + '</sup>' : '') + par(R(n.u.u)) + '</span>';
     if (n.f === 'ln' && n.u.t === 'fn' && n.u.f === 'abs') return '<span class="t">ln' + (sup ? '<sup>' + sup + '</sup>' : '') + R(n.u) + '</span>';
@@ -791,7 +801,9 @@
     }
   }
   const tToX = n => replaceKey(n, 'T', X);
-  function linear(n) {          // n = a·x + b, a — число ≠ 0
+  const hasFc = n => !!((n.t === 'fn' && n.f === 'fact') || (n.a && n.a.some(hasFc)) || (n.b && (hasFc(n.b) || hasFc(n.e))) || (n.u && hasFc(n.u)));
+  function linear(n) {
+    if (hasFc(n)) return null;          // n = a·x + b, a — число ≠ 0
     if (!hasX(n)) return null;
     const d = Dv(n);
     if (!isNum(d) || isVal(d, 0)) return null;
@@ -4518,6 +4530,11 @@
           const r = taylorS('arcsin', s); return f === 'arcsin' ? r : add([con(S(MUL([HALF, CPI]))), scale(r, MONE)]);
         }
       }
+      if (f === 'fact') {
+        if (top <= 0 || hasX(s.t[0].c) || nv(s.t[0].c) < 0) throw no('DOM');
+        const l = lnS(s), iv = powS(s, MONE), st = add([mul(s, l), scale(s, MONE), scale(l, HALF), con(S(MUL([HALF, FN('ln', MUL([N(2), CPI]))]))), scale(iv, N(1, 12)), scale(powS(s, N(-3)), N(-1, 360))]);
+        return expS({ t: st.t, O: mMax(st.O, mPow(s.t[0].m, N(-5))) });
+      }
       throw no('LONG');
     }
     function taylorS(f, s) {
@@ -4557,7 +4574,7 @@
       if (n.t === 'mul') return mk2({ t: 'mul', a: n.a.map(q => ordN(q, inf)) }); if (n.t === 'pow') return mk2({ t: 'pow', b: ordN(n.b, inf), e: ordN(n.e, inf) }); if (n.t === 'fn') return mk2({ t: 'fn', f: n.f, u: ordN(n.u, inf) }); return n;
     };
     const plainT = h => { let p; do { p = h; h = h.replace(/<span class="frac"><span class="fn">((?:(?!<span class="frac">).)*?)<\/span><span class="fd">((?:(?!<span class="frac">).)*?)<\/span><\/span>/g, '$1/$2'); } while (p !== h); return h.replace(/<[^>]+>/g, ''); };
-    const H = (n, c) => R(ordN(S(n), isInf(c) ? c.a.sign : 0)).replace(/<i>x<\/i>/g, '<i>' + c.v + '</i>');
+    const H = (n, c) => R((c.v === 'n' ? dnm : z => z)(ordN(S(n), isInf(c) ? c.a.sign : 0))).replace(/<i>x<\/i>/g, '<i>' + c.v + '</i>');
     const vI = c => '<i>' + c.v + '</i>';
     const ptC = c => isInf(c) ? (c.a.sign > 0 ? '+∞' : '−∞') : (c.d && at0(c) ? '' : R(S(c.a.node))) + (c.d > 0 ? '+0' : c.d < 0 ? '−0' : '');
     const LM = c => '<span class="lm">lim<sub>' + vI(c) + '→' + ptC(c) + '</sub></span> ';
@@ -4749,7 +4766,7 @@
     const plain1 = (u, w, c) => u.t === 'add' && u.a.some(t => isVal(t, 1));
     function tidy(n) {                         // дробь с сокращением: (x+1)/(x−2) − 1 → 3/(x−2)
       n = S(n); if (n.t !== 'add') return n;
-      let q = n; try { const t = together(n); if (t.df.some(z => hasX(S(z)))) { const P = S(expandAll(S(MUL(t.nf.length ? t.nf : [ONE])))), D = S(MUL(t.df)); q = S(MUL([P, POW(D, MONE)])); if (size(q) > size(n) + 1) q = n; } else { const e = S(expandAll(n)); if (size(e) <= size(n)) q = e; } } catch (e) {}
+      let q = n; try { const t = together(n); if (t.df.some(z => hasX(S(z)))) { const P = ratOut(S(expandAll(S(MUL(t.nf.length ? t.nf : [ONE]))))), D = S(MUL(t.df)); q = S(MUL([P, POW(D, MONE)])); if (size(q) > size(n) + 1) q = n; } else { const e = S(expandAll(n)); if (size(e) <= size(n)) q = e; } } catch (e) {}
       return ratOut(q);
     }
     function ratOut(n) {                       // a/2 + b/2 − 1 → (a + b − 2)/2
@@ -4960,7 +4977,7 @@
     RULES.push(function minus(f, c, o, dep, V) {
       if (!isInf(c) || c.a.sign > 0 || (!hasRootX(f) && !hasPowX(f) && !hasFn(f, ['exp', 'ln', 'sinh', 'cosh', 'tanh', 'abs', 'arctan', 'arccot']))) return false;
       if (f.t === 'pow' && hasX(f.e) && algebraic(f.b)) { const b = val(f.b, c); if (b && b.k === 'num' && Math.abs(nv(b.c) - 1) < 1e-12) return false; }
-      const v = c.v === 't' ? 's' : 't', c2 = cc(c, { v, a: { kind: 'inf', sign: 1 } }), g1 = S(evenOdd(S(subs(f, MUL([MONE, X]))))); tag(c, 'замена ' + v + ' = −x');
+      const v = c.v === 't' ? 's' : 't', c2 = cc(c, { v, a: { kind: 'inf', sign: 1 } }), g1 = S(evenOdd(S(subs(f, MUL([MONE, X]))))); tag(c, 'замена ' + v + ' = −' + c.v);
       o.push({ cap: 'Замена <i>' + v + '</i> = −' + vI(c) + ', чтобы <i>' + v + '</i> → +∞', h: [vI(c) + ' = −<i>' + v + '</i>', '= ' + lim1(g1, c2)] }); next(g1, c2, o, dep, V); return true;
     });
     const evenOdd = n => { n = S(n); if (n.t === 'pow' && !hasX(n.e)) { const b = evenOdd(n.b); return S(POW(polyCoeffs(b) ? S(expandAll(b)) : b, n.e)); } if (n.t === 'add') return S(ADD(n.a.map(evenOdd))); if (n.t === 'mul') return S(MUL(n.a.map(evenOdd))); if (n.t === 'fn') return S(FN(n.f, evenOdd(n.u))); return n; };
@@ -5113,7 +5130,7 @@
       if (!isInf(c) || c.a.sign < 0 && !algebraic(f) || V.k === 'dne') return false; const fs = factorsOf(f), M = [], G = []; let any = false;
       for (const q of fs) { const [b, e] = baseExp(q); if (b.t !== 'add' || !hasX(b)) { M.push(q); continue; } const vb = val(b, c); if (!vb || vb.k === 'num' && !vb.osc && !isZ(vb.c)) { G.push(q); continue; }
         let m = null; for (const t of b.a) { const s = hasX(t) ? strip(t, c) : ONE; if (!s) return false; if (!m || grow(s, m, c) > 0) m = s; } if (!hasX(m)) return false;
-        const b2 = S(ADD(b.a.map(t => divIn(t, m)))), w = val(b2, c); if (!w || w.k !== 'num' || isZ(w.c)) return false; any = true; M.push(S(POW(m, e))); G.push(S(POW(b2, e))); q.m = m; }
+        const b2 = S(ADD(b.a.map(t => divIn(t, m)))), w = val(b2, c); if (!w || w.k !== 'num' || isZ(w.c)) return false; any = true; M.push(c.a.sign > 0 ? rootMono(S(POW(m, e))) : S(POW(m, e))); G.push(S(POW(b2, e))); q.m = m; }
       if (!any) return false; const P = joinExp(S(MUL(M.concat([ONE])))), g1 = S(MUL([P].concat(G))); if (eqN(g1, f)) return false;
       const ds = fs.filter(q => q.m && isNum(baseExp(q)[1]) && baseExp(q)[1].p < 0n), top = fs.find(q => q.m), one = !hasX(P), sameM = ds.length === 1 && isVal(baseExp(ds[0])[1], -1) && ds[0].m; fs.forEach(q => { delete q.m; });
       tag(c, 'старшая степень'); const ty = typeOf(f, c);
@@ -5156,7 +5173,7 @@
     }
     const pull2 = u => { const p = pull(u); return size(p) <= size(S(u)) + 6 ? p : S(u); };
     RULES.push(function inv(f, c, o, dep, V) {
-      if (!isInf(c)) return false; const v = c.v === 't' ? 's' : 't', c2 = cc(c, { v, a: { kind: 'num', node: ZERO }, d: c.a.sign }), g1 = pull(S(subs(f, POW(X, MONE)))); tag(c, 'замена ' + v + ' = 1/x');
+      if (!isInf(c)) return false; const v = c.v === 't' ? 's' : 't', c2 = cc(c, { v, a: { kind: 'num', node: ZERO }, d: c.a.sign }), g1 = pull(S(subs(f, POW(X, MONE)))); tag(c, 'замена ' + v + ' = 1/' + c.v);
       o.push({ cap: 'Замена <i>' + v + '</i> = 1/' + vI(c) + ', тогда <i>' + v + '</i> → ' + (c.a.sign > 0 ? '+0' : '−0'), h: ['= ' + lim1(g1, c2)] }); next(g1, c2, o, dep, V); return true;
     });
     // 18. корень из чётной степени: слева и справа разный знак
@@ -5185,7 +5202,316 @@
       const cn = V0.k === 'num' ? nice(V0.c) : null;
       return { ans, ansNode: cn, kind: V0.k, side: L, oneSide: V0.only || 0, steps, tags: uniq(c.tags), noSteps, V: V0, approx: cn && !isInt(cn) ? fmtN(nv(cn), 4) : '' };
     }
-    return { side(f, a, d) { return valueInf(toInf(S(f), a, d)); }, any: limitAny, agree(o, r) { if (!o || !r) return false; if (r.kind === 'num') { const v = o.ansNode ? nv(o.ansNode) : o.ans === '0' ? 0 : NaN; return Math.abs(v - nv(r.V.c)) < 1e-9 * Math.max(1, Math.abs(v)); } return r.kind === 'inf' && /∞/.test(o.ans) && (!r.V.s || (r.V.s > 0 ? '+∞' : '−∞') === o.ans); } };
+    /* =====================================================================
+       Часть 3 (v35): последовательности — N(ε), ряды — сходимость. Внутри n — это X.
+       ===================================================================== */
+    const INF = { kind: 'inf', sign: 1 }, newC = () => ({ v: 'n', a: INF, d: 0, tags: [], used: {} }), CN = newC(), CEP = { v: 'ε', a: { kind: 'num', node: ZERO }, d: 1 }, CMM = { v: 'M', a: INF, d: 0 };
+    const pwS = n => {                         // 3ⁿ⁺¹ → 3·3ⁿ
+      n = S(n); if (!hasX(n) || n.t === 'var') return n; if (n.t === 'fn') return S(FN(n.f, pwS(n.u))); if (n.a) return S({ t: n.t, a: n.a.map(pwS) });
+      if (hasX(n.e) && !hasX(n.b)) { let l = null; try { l = linear(S(expandAll(n.e))); } catch (e) {} if (l && !isZ(l.b)) return S(MUL([POW(n.b, l.b), POW(n.b, S(MUL([l.a, X])))])); return n; } return S(POW(pwS(n.b), pwS(n.e)));
+    };
+    const dnm = n => {                         // 2⁻ⁿ → 1/2ⁿ (только для показа)
+      if (!hasX(n) || n.t === 'var') return n; const mk2 = o => { o._s = true; return o; };
+      if (n.t === 'pow' && hasX(n.e) && !hasX(n.b) || n.t === 'fn' && n.f === 'exp') { const e = n.t === 'pow' ? n.e : n.u; if (termsOf(e).every(t => splitSign(t).neg || !hasX(t)) && splitSign(termsOf(e).find(hasX)).neg) { const p = S(MUL([MONE, e])); return mk2({ t: 'pow', b: mk2(n.t === 'pow' ? { t: 'pow', b: n.b, e: p } : { t: 'fn', f: 'exp', u: p }), e: MONE }); } return n; }
+      if (n.a) return mk2({ t: n.t, a: n.a.map(dnm) }); if (n.t === 'pow') return mk2({ t: 'pow', b: dnm(n.b), e: dnm(n.e) }); return mk2({ t: 'fn', f: n.f, u: dnm(n.u) });
+    };
+    const hn = n => H(S(n), CN), LE = ' ≤ ', GE = ' ≥ ', LT = ' &lt; ', GT = ' &gt; ', an = '<i>a<sub>n</sub></i>', bn = '<i>b<sub>n</sub></i>', nI = '<i>n</i>', mod = h => '|' + h + '|';
+    const ev = (f, n) => evalNode(f, n);
+    // (−1)ⁿ и cos πn отделяем: f = A + (−1)ⁿ·B
+    const SGC = { t: 'const', name: 'Sg' };
+    function altSplit(f) {
+      let hit = false; const lin2 = u => { try { return linear(S(expandAll(u))); } catch (e) { return null; } };
+      const sg = l => { if (!l || !isInt(l.a) || !isInt(l.b)) return null; hit = hit || l.a.p % 2n !== 0n; return S(MUL([l.b.p % 2n === 0n ? ONE : MONE, l.a.p % 2n === 0n ? ONE : SGC])); };
+      const go = n => { n = S(n); if (!hasX(n) || n.t === 'var') return n;
+        if (n.t === 'pow' && hasX(n.e) && isNum(n.b) && n.b.p < 0n) { const s = sg(lin2(n.e)); if (!s) throw new Error('Отрицательное основание в степени'); return S(MUL([s, isVal(n.b, -1) ? ONE : POW(nneg(n.b), n.e)])); }
+        if (n.t === 'fn' && n.f === 'cos') { const s = sg(lin2(S(MUL([n.u, POW(CPI, MONE)])))); if (s) return s; }
+        if (n.t === 'fn' && n.f === 'sin') { const l = lin2(S(MUL([n.u, POW(CPI, MONE)]))); if (l && isInt(l.a) && isInt(l.b)) return ZERO; if (l && isInt(l.a) && l.b.q === 2n) { const s = sg({ a: l.a, b: nadd(l.b, N(-1, 2)) }); if (s) return s; } }
+        if (n.a) return S({ t: n.t, a: n.a.map(go) }); if (n.t === 'pow') return S(POW(go(n.b), go(n.e))); return S(FN(n.f, go(n.u))); };
+      const g1 = go(f); if (!hit) return { A: S(f), B: null };
+      const at = v => S(replaceKey(g1, 'Sg', v)), p = at(ONE), q = at(MONE);
+      const h2 = z => S(MUL([HALF, tidy(z)])); return { A: h2(ADD([p, q])), B: h2(ADD([p, MUL([MONE, q])])) };
+    }
+    function limSteps(f) {                     // решение предела при n → ∞ для вставки
+      const c = newC(), st = []; const V = val(f, c); if (!V) return { V: null, st: [] };
+      try { solve(S(f), c, st, 0); } catch (e) { if (!e.no && !e.lim) throw e; st.length = 0; st.push({ cap: 'Предел', _v: V, h: [lim1(f, c) + ' = ' + valH(V)] }); }
+      return { V, st, tags: c.tags };
+    }
+    const clean = s => { s.forEach(q => { q.h = [].concat(q.h).filter(Boolean).filter((h, i, a) => !i || h !== a[i - 1]).map(h => h.replace(/<wbr>/g, '')); q.cap = q.cap.replace(/<wbr>/g, '').replace(/^(<b>.*?<\/b> ?)?([а-я])/, (m, b, l) => (b || '') + l.toUpperCase()); }); return s; };
+    /* ---------- оценки: |f| ≤ c·nᵖ·qⁿ и f ≥ c·nᵖ·qⁿ при n ≥ n0 ---------- */
+    const B0 = (c, p, q, n0, rows) => ({ c: S(c), p: p || ZERO, q: S(q || ONE), n0: n0 || 1, rows: rows || [] });
+    const bForm = b => S(MUL([b.c, POW(X, b.p), isVal(b.q, 1) ? ONE : b.q.t === 'const' ? FN('exp', X) : POW(b.q, X)]));
+    const lastNeg = f => {                     // наименьшее n0: f(n) ≥ 0 при всех n ≥ n0 (многочлен)
+      const c = polyCoeffs(f); let m = 0; polyRoots(c).forEach(r => { m = Math.max(m, r.v); }); let k = Math.max(1, Math.ceil(m - 1e-9)); while (k > 1 && ev(f, k - 1) >= -1e-12) k--; while (ev(f, k) < -1e-12) k++; return k;
+    };
+    const suf = n0 => n0 > 1 ? ' при ' + nI + GE + n0 : '';
+    function polyB(f, up) {
+      let c = polyCoeffs(f); const D = deg(c); let g0 = f; if (nval(c[D]) < 0) { c = c.map(nneg); g0 = S(polyNode(c)); }
+      const mono = c.filter(v => v.p !== 0n).length === 1, lead1 = c[D]; if (D === 0) return B0(lead1);
+      if (mono) return B0(lead1, N(D));
+      const ns = lastNeg(g0), neg = c.slice(0, D).some(v => v.p < 0n);
+      if (up) {
+        let s = ZERO; c.forEach(v => { if (v.p > 0n) s = nadd(s, v); }); const mid = c.map((v, k) => v.p > 0n ? S(MUL([v, POW(X, N(D))])) : null).filter(Boolean).reverse(), r = S(MUL([s, POW(X, N(D))]));
+        return B0(s, N(D), ONE, ns, [hn(g0) + LE + (mid.length > 1 ? mid.map(hn).join(' + ') + ' = ' : '') + hn(r) + suf(ns)]);
+      }
+      if (!neg) return B0(lead1, N(D), ONE, 1, [hn(g0) + GT + hn(S(MUL([lead1, POW(X, N(D))])))]);
+      const h = ndiv(lead1, N(2)), rest = S(ADD([g0, MUL([nneg(h), POW(X, N(D))])])), n0 = lastNeg(rest);
+      return B0(h, N(D), ONE, n0, [hn(g0) + GE + hn(S(MUL([h, POW(X, N(D))]))) + suf(n0)]);
+    }
+    const big1 = (a, b) => { const q = nv(a.q) - nv(b.q); return Math.abs(q) > 1e-12 ? q : nval(a.p) - nval(b.p); };
+    function bnd2(f, up) {
+      f = S(f); if (!hasX(f)) return B0(nv(f) < 0 ? S(MUL([MONE, f])) : f);
+      if (polyCoeffs(f)) return polyB(f, up);
+      const mulB = l => l.reduce((a, b) => B0(MUL([a.c, b.c]), nadd(a.p, b.p), MUL([a.q, b.q]), Math.max(a.n0, b.n0), a.rows.concat(b.rows)));
+      if (f.t === 'mul' && up && hasFact(f)) {
+        const fs = f.a, i = fs.findIndex(q => q.t === 'pow' && isVal(S(q.e), -1) && q.b.t === 'fn' && q.b.f === 'fact' && q.b.u.t === 'var'), j = fs.findIndex(q => q.t === 'pow' && q.e.t === 'var' && isInt(q.b) && q.b.p > 0n);
+        if (i >= 0 && j >= 0) { const k = fs[j].b.p, K = N(k ** k, fact(k)), C = nmul(K, N(k)), rest = fs.filter((q, z) => z !== i && z !== j), w = S(MUL([fs[i], fs[j]])), r = B0(C, N(-1), ONE, Number(k) + 1, [hn(w) + ' = ' + frac(String(k), '1') + DOT + frac(String(k), '2') + DOT + '…' + DOT + frac(String(k), nI), hn(w) + LE + (isVal(K, 1) ? '' : R(K) + DOT) + frac(String(k), nI) + suf(Number(k) + 1) + ' ' + hint('множители после ' + k + '/' + k + ' меньше 1')]); return rest.length ? mulB([r].concat(rest.map(q => bnd2(q, up)))) : r; }
+      }
+      if (f.t === 'mul') return mulB(f.a.map(q => bnd2(q, up)));
+      if (f.t === 'pow' && !hasX(f.e)) {
+        const e = S(f.e); if (!isNum(e)) throw NO('e'); const neg = e.p < 0n, b = bnd2(f.b, neg ? !up : up);
+        return B0(POW(b.c, e), nmul(b.p, e), POW(b.q, e), b.n0, b.rows);
+      }
+      if (f.t === 'pow' && !hasX(f.b) || f.t === 'fn' && f.f === 'exp') { const b = f.t === 'pow' ? f.b : CE, l = linear(S(expandAll(f.t === 'pow' ? f.e : f.u))); if (!l) throw NO('exp'); return B0(POW(b, l.b), ZERO, POW(b, l.a)); }
+      if (f.t === 'pow') { if (!up) { const b = bnd2(f.b, false); if (b.p.p > 0n && f.e.t === 'var' && f.b.t === 'var') return B0(ONE, N(2), ONE, 2, [hn(f) + GE + hn(POW(X, N(2))) + suf(2)]); } throw NO('u^v'); }
+      if (f.t === 'fn') {
+        if (up && (f.f === 'sin' || f.f === 'cos')) return B0(ONE, ZERO, ONE, 1, [mod(hn(f)) + LE + '1']);
+        if (f.f === 'arctan') { if (up) return B0(MUL([HALF, CPI]), ZERO, ONE, 1, [mod(hn(f)) + LT + 'π/2']); if (f.u.t === 'var') return B0(MUL([N(1, 4), CPI]), ZERO, ONE, 1, [hn(f) + GE + 'π/4']); }
+        if (f.f === 'ln' && f.u.t === 'var') return up ? B0(ONE, HALF, ONE, 1, [hn(f) + LT + '√' + nI + ' ' + hint('верно при всех n ≥ 1')]) : B0(ONE, ZERO, ONE, 3, [hn(f) + GT + '1' + suf(3)]);
+        if (f.f === 'fact' && !up && f.u.t === 'var') return B0(HALF, ZERO, N(2), 1, [nI + '! ≥ 2<sup>' + nI + '−1</sup>']);
+        throw NO('fn');
+      }
+      // ⁿ√c − 1 и ⁿ√n − 1: неравенство Бернулли
+      if (up && f.a.length === 2) { const i = f.a.findIndex(q => q.t === 'pow' && eqN(q.e, POW(X, MONE))), k = f.a[1 - i]; if (i >= 0 && isVal(k, -1)) { const b = f.a[i].b, al = '<i>α</i>', rt = hn(f.a[i]);
+        if (isNum(b) && nval(b) > 1) return B0(nadd(b, MONE), N(-1), ONE, 1, [al + ' = ' + rt + ' − 1' + GT + '0', '(1 + ' + al + ')<sup>' + nI + '</sup> = ' + R(b) + ' и (1 + ' + al + ')<sup>' + nI + '</sup> ≥ 1 + ' + nI + al + ' ' + hint('неравенство Бернулли'), '⇒ ' + al + LE + frac(R(nadd(b, MONE)), nI)]);
+        if (b.t === 'var') return B0(N(2), N(-1, 2), ONE, 2, [al + ' = ' + rt + ' − 1' + GT + '0', nI + ' = (1 + ' + al + ')<sup>' + nI + '</sup> ≥ ' + frac(nI + '(' + nI + ' − 1)', '2') + al + '<sup>2</sup> ' + hint('бином Ньютона'), '⇒ ' + al + '<sup>2</sup>' + LE + frac('2', nI + ' − 1') + LE + frac('4', nI) + ' при ' + nI + GE + '2']); } }
+      // сумма
+      const ts = f.a, sg = ts.map(t => { let s = 0; for (const k of [5, 9, 20, 41]) { const v = Math.sign(ev(t, k)); if (s && v !== s) s = NaN; else s = s === 0 ? v : s; } return s; });
+      if (up) {
+        const l = ts.map(t => bnd2(t, true)); let q = l[0].q, p = l[0].p, c = l[0].c, n0 = l[0].n0; l.slice(1).forEach(b => { if (nv(b.q) > nv(q)) q = b.q; if (rc(b.p, p) > 0) p = b.p; c = S(ADD([c, b.c])); n0 = Math.max(n0, b.n0); });
+        const r = B0(c, p, q, n0, l.flatMap(b => b.rows)); r.rows.push((sg.every(s => s > 0) ? hn(f) : mod(hn(f))) + LE + hn(bForm(r)) + suf(n0)); return r;
+      }
+      if (sg.some(s => !s)) throw NO('sign'); let F = f, s2 = sg; const pos = ts.filter((t, i) => sg[i] > 0), nt = ts.filter((t, i) => sg[i] < 0); if (!pos.length) return bnd2(S(MUL([MONE, f])), false);
+      const lp = pos.map(t => bnd2(t, false)); let j = 0; lp.forEach((b, i) => { if (big1(b, lp[j]) > 0) j = i; });
+      if (!nt.length) {
+        const eqs = lp.filter(b => Math.abs(big1(b, lp[j])) < 1e-12), r = B0(S(ADD(eqs.map(b => b.c))), lp[j].p, lp[j].q, Math.max(...eqs.map(b => b.n0)), eqs.flatMap(b => b.rows)); const rh = hn(bForm(r)); if (rh !== hn(f)) r.rows.push(hn(f) + GE + rh + suf(r.n0)); return r;
+      }
+      const bn2 = nt.map(t => bnd2(t, true)), G = bForm(lp[j]); if (bn2.some(b => big1(b, lp[j]) > -1e-12)) throw NO('neg');
+      let n0 = Math.max(lp[j].n0, 1); const okN = n => { for (let k = n; k < n + 60; k++) if (!(ev(f, k) >= ev(G, k) / 2 - 1e-12)) return false; return true; }; while (n0 < 200 && !okN(n0)) n0++; if (n0 >= 200) throw NO('n0');
+      const r = B0(MUL([HALF, lp[j].c]), lp[j].p, lp[j].q, n0, lp[j].rows.slice()); r.rows.push(hn(f) + GE + hn(bForm(r)) + suf(n0)); return r;
+    }
+    // √A − B → (A − B²)/(√A + B)
+    function conjN(f) {
+      const out = []; const g1 = S(MUL(factorsOf(S(f)).map(q => {
+        const [b, e] = baseExp(q); if (b.t !== 'add' || !isVal(e, 1)) return q; const inf = b.a.filter(t => { const v = val(t, CN); return v && v.k === 'inf'; }); const wr = b.a.filter(t => hasRootX(t)); if (!wr.length || (inf.length < 2 && !isC0(val(b, CN)))) return q;
+        const rq = new Set(); has(b, z => { if (z.t === 'pow' && hasX(z.b) && !hasX(z.e) && !isInt(S(z.e))) rq.add(S(z.e).q); return false; }); if (rq.size !== 1) return q; const m = [...rq][0]; if (m !== 2n && m !== 3n) return q;
+        const A = wr[0], Bn = S(ADD(b.a.filter(t => t !== A))); if (hasRootX(Bn) && Bn.t === 'add') return q;
+        const cj = m === 2n ? S(ADD([A, MUL([MONE, Bn])])) : S(ADD([POW(A, N(2)), MUL([MONE, A, Bn]), POW(Bn, N(2))])), k = S(expandAll(m === 2n ? ADD([POW(A, N(2)), MUL([MONE, POW(Bn, N(2))])]) : ADD([POW(A, N(3)), POW(Bn, N(3))]))); if (hasRootX(k)) return q;
+        const flip = nv(splitCoef(A)[0]) < 0 && m === 2n; out.push(m === 2n ? 'умножаем и делим на сопряжённое' : 'умножаем и делим на неполный квадрат'); return S(MUL([flip ? neg1(k) : k, POW(flip ? neg1(cj) : cj, MONE)]));
+      })));
+      return out.length ? { n: g1, why: out[0] } : null;
+    }
+    // точный вид: c/(kn + b)ᵐ или c·qⁿ
+    function exact(d) {
+      d = S(d); let c = ONE, L = null, m = ZERO, q = null; { const w = factorsOf(d).filter(hasX); if (w.length === 1) { const [b, e] = baseExp(w[0]); if (b.t === 'fn' && b.f === 'ln' && isNum(e) && e.p < 0n) { const l = b.u.t === 'var' ? { a: ONE, b: ZERO } : linear(b.u); if (l && l.a.p > 0n) return { c: S(MUL(factorsOf(d).filter(z => !hasX(z)).concat([ONE]))), L: l, m: nneg(e), ln: b }; } } } const fs = factorsOf(joinExp(d)).flatMap(f => { const [b, e] = baseExp(f); if (!polyCoeffs(b) || !hasX(b) || !isNum(e) || deg(polyCoeffs(b)) < 2) return [f]; return factorPoly(b).map(z => S(POW(z, e))); });
+      for (const f of fs) {
+        if (!hasX(f)) { c = S(MUL([c, f])); continue; } const [b, e] = baseExp(f);
+        if (f.t === 'pow' && hasX(f.e) && !hasX(f.b) || f.t === 'fn' && f.f === 'exp') { const l = linear(S(expandAll(f.u || f.e))), bb = f.t === 'pow' ? f.b : CE; if (!l || q) return null; q = S(POW(bb, l.a)); c = S(MUL([c, POW(bb, l.b)])); continue; }
+        if (!isNum(e) || e.p >= 0n) return null; const l = b.t === 'var' ? { a: ONE, b: ZERO } : linear(b); if (!l) return null; const r = ndiv(l.b, l.a); if (L && rc(ndiv(L.b, L.a), r) !== 0) return null; if (L) { c = S(MUL([c, POW(ndiv(l.a, L.a), e)])); m = nadd(m, nneg(e)); } else { L = l; m = nneg(e); }
+      }
+      if (q && L) return null; if (q) return nv(q) > 0 && nv(q) < 1 ? { q, c } : null; if (!L) return null;
+      if (L.a.p < 0n) { L = { a: nneg(L.a), b: nneg(L.b) }; if (!isInt(m)) return null; if (m.p % 2n !== 0n) c = S(MUL([MONE, c])); } return { c, L, m };
+    }
+    const absN = c => nv(c) < 0 ? S(MUL([MONE, c])) : S(c);
+    // решаем c/(kn+b)ᵐ < ε или c·qⁿ < ε, пишем строки; z — переменная (ε или 1/M)
+    function solveIneq(E, isM) {
+      const C1 = isM ? CMM : CEP, z = isM ? MUL([X]) : POW(X, MONE), h = [], c = absN(E.c), he = n => H(S(n), C1), rhs = S(MUL([c, z])), lim = isM ? '<i>M</i>' : '<i>ε</i>';
+      let Nn;
+      if (E.ln) {
+        const im = ndiv(ONE, E.m), r = S(POW(rhs, im)); if (!isVal(E.m, 1)) h.push(hn(POW(E.ln, E.m)) + GT + he(rhs)); h.push(hn(E.ln) + GT + he(r)); const ex = S(FN('exp', r)); if (E.ln.u.t !== 'var') h.push(hn(E.ln.u) + GT + he(ex)); Nn = S(ADD([MUL([ex, POW(E.L.a, MONE)]), nneg(ndiv(E.L.b, E.L.a))])); h.push(nI + GT + he(Nn));
+      } else if (E.q) {
+        const Q = S(POW(E.q, MONE)), lhs = Q.t === 'const' ? '<i>e<sup>n</sup></i>' : hn(POW(Q, X)); h.push(lhs + GT + he(rhs)); Nn = S(MUL([FN('ln', rhs), Q.t === 'const' ? ONE : POW(FN('ln', Q), MONE)]));
+        h.push(Q.t === 'const' ? nI + GT + he(Nn) : nI + GT + 'log<sub>' + R(Q) + '</sub>' + par(he(rhs)) + ' = ' + frac(he(FN('ln', rhs)), he(FN('ln', Q))));
+      } else {
+        const ln = S(ADD([MUL([E.L.a, X]), E.L.b])), im = ndiv(ONE, E.m), one = isVal(E.m, 1); if (!one) h.push(hn(POW(ln, E.m)) + GT + he(rhs));
+        const r = S(POW(rhs, im)); if (ln.t !== 'var') h.push(hn(ln) + GT + he(r)); Nn = S(ADD([MUL([r, POW(E.L.a, MONE)]), nneg(ndiv(E.L.b, E.L.a))])); h.push(nI + GT + he(Nn));
+      }
+      return { h, Nn, lim };
+    }
+    function seqN(f0, eps) {
+      VC = new Map(); LC.clear(); const f = S(f0), steps = [], tags = []; if (!hasX(f)) { const h = R(nice(f)); if (!isFinite(nv(f))) throw new Error('Нужна формула от n'); return { steps: clean([{ cap: 'Все члены одинаковые', _v: false, h: [an + ' = ' + h + ' ⇒ <i>a</i> = ' + h, mod(an + ' − <i>a</i>') + ' = 0' + LT + '<i>ε</i> при любом ' + nI] }, { cap: 'Ответ', _v: false, h: ['подходит любой номер, N(<i>ε</i>) = 1'] }]), ans: '1', a: h, av: nv(f), Nf: () => 1, tags: [], nums: [], n0: 1, proved: true, f }; } const { A, B } = altSplit(f), hf = hn(f);
+      if ([1000, 1001, 1002, 1003].some(k => !isFinite(ev(f, k)) && !/fact|pow/.test(key(f) + 'pow'))) throw new Error('Не определена при больших n');
+      const VA = val(A, CN), VB = B ? val(B, CN) : null; if (!VA || (B && !VB)) throw new Error('Не удалось');
+      if (B && !isC0(VB)) { const p = val(S(ADD([A, B])), CN), q = val(S(ADD([A, MUL([MONE, B])])), CN); return { none: true, steps: clean([{ cap: 'Чётные и нечётные номера ведут себя по-разному', h: ['при чётных ' + nI + ': ' + an + ' → ' + valH(p), 'при нечётных ' + nI + ': ' + an + ' → ' + valH(q), '⇒ предела нет, N(<i>ε</i>) не существует'] }]), ans: 'предела нет', tags: [] }; }
+      if (VA.k === 'dne' || VA.k === 'dom') { const s = limSteps(A); return { none: true, steps: clean(s.st), ans: 'предела нет', tags: [] }; }
+      if (VA.k === 'inf') return seqM(f, A, B, VA, eps);
+      const a = nice(VA.c), aH = R(a), ls = hasX(A) ? limSteps(A) : { st: [] };
+      steps.push({ cap: 'Находим предел', _v: false, h: ls.st.length ? [] : [] }, ...ls.st.map(s => s)); if (!steps[0].h.length) steps[0].h = [LM(CN) + hf]; if (B) steps.push({ cap: '(−1)ⁿ ограничена, множитель при ней → 0', _v: false, h: [hn(S(MUL([POW(MONE, X), B]))) + ' → 0'] });
+      const az = isZ(a); steps.push({ cap: 'Предел найден', _v: VA, h: ['<i>a</i> = ' + aH] });
+      // --- разность ---
+      let d = tidy(sub1(pwS(A), a)); if (hasRootX(A) && !az0(a)) { const fs = factorsOf(S(A)), dn = fs.filter(q => { const [b, e] = baseExp(q); return isNum(e) && e.p < 0n && polyCoeffs(b); }); if (dn.length) { const D = S(MUL(dn.map(q => POW(q, MONE)))), U = S(MUL(fs.filter(q => !dn.includes(q)).concat([ONE]))), nn = S(ADD([U, S(expandAll(MUL([MONE, a, D])))])), d2 = S(MUL([ratOut(nn), POW(D, MONE)])); if (conjN(d2)) d = d2; } }
+      let hd = mod(hf + (az ? '' : (nv(a) < 0 ? ' + ' + R(neg1(a)) : ' − ' + (a.t === 'add' ? par(aH) : aH)))), h2 = []; const zeroA = !hasX(d) && isZ(d);
+      if (B) { h2.push(hd + (zeroA ? ' = ' + hn(absH(B)) : ' ≤ ' + mod(hn(absH(d))) + ' + ' + mod(hn(absH(B))))); }
+      else { const pt0 = h => h.replace(/<[^>]+>/g, '').replace(/\s/g, ''), z = mod(hn(absH(d))); h2.push(hd + (pt0(z) === pt0(hd) ? '' : ' = ' + z)); }
+      if (!B && zeroA) { steps.push({ cap: 'Все члены равны пределу', h: [hd + ' = 0' + LT + '<i>ε</i> всегда'] }); return { steps: clean(steps), ans: '1', a: aH, av: nv(a), Nf: () => 1, tags, nums: [], n0: 1 }; }
+      const sp = B || zeroA ? null : splitRoots(d); if (sp) { h2.push(hint('для каждого корня берём свою прямую и пользуемся |<i>x</i> + <i>y</i>| ≤ |<i>x</i>| + |<i>y</i>|'), LE.trim() + ' ' + sp.map(q => mod(hn(q))).join(' + ')); }
+      let parts = sp || (B ? (zeroA ? [B] : [d, B]) : [d]); parts = parts.map(q => { const k = conjN(q); if (k) { if (!h2.includes(hint(k.why))) h2.push(hint(k.why)); h2.push((sp || B ? mod(hn(absH(q))) + ' ' : '') + '= ' + mod(hn(absH(k.n)))); return tidy1(k.n); } return q; });
+      steps.push({ cap: 'Насколько ' + an + ' отличается от предела', h: h2 });
+      const E = parts.length === 1 ? exact(parts[0]) : null; let n0 = 1, form = null, proved = true, note = ''; const h3 = [];
+      const err = n => Math.abs(ev(f, n) - nv(a)), chkF = (G, m) => { for (let k = m; k < m + 400; k++) { const e = err(k), g2 = ev(G, k); if (isFinite(e) && e > g2 * (1 + 1e-9) + 1e-13) return false; } return true; };
+      if (E) {
+        form = E; const c = absN(E.c);
+        if (E.ln) { form.G = S(MUL([c, POW(E.ln, nneg(E.m))])); if (nv(E.c) < 0) steps.push({ cap: 'Раскрываем модуль', h: [mod(an + ' − <i>a</i>') + ' = ' + hn(form.G)] }); let k = 1; while (!(ev(E.ln, k) > 0)) k++; if (k > 1) n0 = k; }
+        else if (!E.q) { const ln = S(ADD([MUL([E.L.a, X]), E.L.b])), r = -nval(E.L.b) / nval(E.L.a), G = S(MUL([c, POW(ln, nneg(E.m))])); let k = 1; while (!(ev(ln, k) > 0)) k++; if (r >= 1 - 1e-12) { h3.push(hn(ln) + GT + '0 при ' + nI + GE + k); note = 'это число больше ' + R(S(nneg(ndiv(E.L.b, E.L.a)))) + ', поэтому условие ' + nI + GE + k + ' выполнено само'; } h3.push(mod(an + ' − <i>a</i>') + ' = ' + hn(G)); if (h3.length > 1 || nv(E.c) < 0) steps.push({ cap: 'Раскрываем модуль', h: h3 }); form.G = G; }
+        else { { const Q = S(POW(E.q, MONE)); form.G = S(MUL([c, Q.t === 'const' ? FN('exp', MUL([MONE, X])) : POW(Q, MUL([MONE, X]))])); } if (nv(E.c) < 0) steps.push({ cap: 'Раскрываем модуль', h: [mod(an + ' − <i>a</i>') + ' = ' + hn(form.G)] }); }
+      } else {
+        try {
+          const bs = parts.map(q => bnd2(q, true)); let b = bs[0]; if (bs.length > 1) { let q = bs[0].q, p = bs[0].p; bs.forEach(z => { if (nv(z.q) > nv(q)) q = z.q; if (rc(z.p, p) > 0) p = z.p; }); b = B0(ADD(bs.map(z => z.c)), p, q, Math.max(...bs.map(z => z.n0)), bs.flatMap(z => z.rows)); }
+          const rows = uniq(b.rows), qv = nv(b.q); let n1 = b.n0;
+          if (qv < 1 - 1e-12) {
+            if (rc(b.p, ZERO) > 0) { const k = BigInt(Math.ceil(nval(b.p))) + 1n, Q = S(POW(b.q, MONE)); let m = 1; const ok = z => { for (let j = z; j < z + 300; j++) if (j * Math.log(nv(Q)) < Number(k) * Math.log(j) - 1e-12) return false; return true; }; while (m < 5000 && !ok(m)) m++; if (m >= 5000) throw NO('slow'); rows.push(hn(POW(Q, X)) + GE + hn(POW(X, N(k))) + suf(m) + ' ' + hint('показательная растёт быстрее степени')); n1 = Math.max(n1, m); b = B0(b.c, nadd(b.p, N(-k)), ONE, n1); }
+            else { b = B0(b.c, ZERO, b.q, n1); }
+          }
+          if (nv(b.q) > 1 + 1e-12 || (Math.abs(nv(b.q) - 1) < 1e-12 && rc(b.p, ZERO) >= 0)) throw NO('weak');
+          const G = bForm(b); if (!chkF(G, n1)) throw NO('bad bound'); n0 = n1; rows.push('⇒ ' + mod(an + ' − <i>a</i>') + LE + hn(G) + suf(n1)); steps.push({ cap: 'Оцениваем сверху чем-то простым', h: rows, note: 'числитель увеличиваем, знаменатель уменьшаем — дробь только растёт' });
+          form = Math.abs(nv(b.q) - 1) > 1e-12 ? { q: b.q, c: b.c, G } : { c: b.c, L: { a: ONE, b: ZERO }, m: nneg(b.p), G }; tags.push('оценка сверху');
+        } catch (e) {
+          if (!e.no && !e.lim) throw e; const Lq = parts.map(q => lead(q, CN)); if (Lq.some(l => !l || l.m.E.length || !isZ(l.m.q) || !isNum(l.m.p) || l.m.p.p >= 0n)) throw new Error('Не умею оценить'); let p = Lq[0].m.p; Lq.forEach(l => { if (rc(l.m.p, p) > 0) p = l.m.p; }); let s = 0; Lq.forEach(l => { if (rc(l.m.p, p) === 0) s += Math.abs(evalNode(l.n, 1)); });
+          const c = N(BigInt(Math.max(1, Math.ceil(s * 2 * 4 - 1e-9))), 4n), G = S(MUL([c, POW(X, p)])); let m = 1; while (m < 3000 && !chkF(G, m)) m++; if (m >= 3000) throw new Error('Не умею оценить'); n0 = m; proved = false;
+          steps.push({ cap: 'Оцениваем с запасом', h: Lq.map((l, i) => mod(hn(parts[i])) + ' ~ ' + hn(absH(l.n))).concat(['⇒ ' + mod(an + ' − <i>a</i>') + LE + hn(G) + suf(m)]), note: 'запас взят с проверкой на числах, строгим выводом это не подкреплено' }); form = { c, L: { a: ONE, b: ZERO }, m: nneg(p), G }; tags.push('оценка с запасом');
+        }
+      }
+      const I3 = solveIneq(form, false); steps.push({ cap: 'Требуем, чтобы было меньше ε', h: [hn(form.G) + LT + '<i>ε</i>'].concat(I3.h) });
+      return finN(f, steps, tags, I3, n0, note, a, eps, false, proved);
+    }
+    function splitRoots(d) {                   // √P − √Q − c → (√P − αn − β) − (√Q − γn − δ)
+      const [k0, r0] = splitCoef(S(d)); const s = d.t === 'add' ? d : r0 && r0.t === 'add' ? r0 : null; if (!s) return null; const k = d.t === 'add' ? ONE : k0, rt = s.a.filter(t => hasRootX(t)); if (rt.length !== 2) return null;
+      const out = []; let L = ZERO; for (const t of rt) { const [c, r] = splitCoef(t); if (!r || r.t !== 'pow' || !isVal(S(MUL([r.e, N(2)])), 1)) return null; const p = polyCoeffs(r.b); if (!p || deg(p) !== 2) return null; const al = S(POW(p[2], HALF)); const be = S(MUL([p[1], HALF, POW(al, MONE)])), l = S(ADD([MUL([al, X]), be])); L = S(ADD([L, MUL([c, l])])); out.push(S(MUL([k, c, ADD([r, MUL([MONE, l])])]))); }
+      const rest = S(expandAll(S(ADD(s.a.filter(t => !rt.includes(t)).concat([L]))))); return isVal(rest, 0) || (!hasX(rest) && Math.abs(nv(rest)) < 1e-12) ? out : null;
+    }
+    const az0 = a => isZ(a);
+    const absH = n => { const s = splitSign(S(n)); return s.body; };
+    const tidy1 = n => { const t = tidy(n); return size(t) <= size(n) ? t : S(n); };
+    function finN(f, steps, tags, I3, n0, note, a, eps, isM, proved) {
+      const C1 = isM ? CMM : CEP, nh = H(I3.Nn, C1), ans = n0 > 1 ? 'max' + par(n0 + '; ' + nh) : nh, NV = z => Math.max(n0 > 1 ? n0 : -Infinity, evalNode(I3.Nn, z)), nums = [], bad = [];
+      steps.push({ cap: 'Ответ', h: ['N(' + I3.lim + ') = ' + ans].concat(note ? [hint(note)] : []), final: true });
+      const D = k => isM ? ev(f, k) : Math.abs(ev(f, k) - nv(a)), list = eps ? [eps] : isM ? [100, 1000] : [0.1, 0.01], low = isM && nv({ t: 'num', p: 1n, q: 1n }) && ev(f, 5000) < 0;
+      const okv = (k, z) => { const v = D(k); return isM ? (low ? v < -z : v > z) : v < z + 1e-15; };
+      for (const z of (isM ? [3, 10, 100, 1e4] : [0.5, 0.1, 0.03, 1e-2, 1e-3]).concat(eps ? [eps] : [])) { const s = Math.max(1, Math.floor(NV(z)) + 1); if (s > 1e9) continue; for (let k = s; k < s + 500; k++) { const v = D(k); if (isFinite(v) && Math.abs(v) > 1e-9 && !okv(k, z)) { bad.push([z, k, v]); break; } } }
+      if (bad.length) throw new Error('Проверка на числах не сошлась');
+      const hl = []; list.forEach(z => { const v = NV(z), s = Math.max(1, Math.floor(v + 1e-9) + 1); if (!(v < 1e9)) return; nums.push({ z, N: v, n: s, d: D(s) }); hl.push(I3.lim + ' = ' + fmtN(z, 6) + ': N ≈ ' + fmtN(v, 2) + ' ⇒ начиная с ' + nI + ' = ' + s, isM ? '<i>a</i><sub>' + s + '</sub> ≈ ' + fmtN(D(s), 3) : '|<i>a</i><sub>' + s + '</sub> − <i>a</i>| ≈ ' + fmtN(D(s), 5) + LT + fmtN(z, 6) + ' ✓'); });
+      steps.push({ cap: 'Проверка на числах', h: hl });
+      return { steps: clean(steps), ans, a: a ? R(a) : '', av: a ? nv(a) : null, Nf: NV, tags, nums, n0, isM, proved, f };
+    }
+    function seqM(f, A, B, VA, eps) {          // aₙ → ±∞: ищем N(M)
+      const steps = [], tags = ['N(M)'], ls = limSteps(A), s = VA.s, g0 = s > 0 ? f : S(MUL([MONE, f])); steps.push({ cap: 'Находим предел', _v: false, h: [LM(CN) + hn(f)] }, ...ls.st, { cap: 'Предел бесконечен', _v: false, h: [hint('тогда вместо ε берут большое число M: ' + (s > 0 ? 'aₙ > M' : 'aₙ < −M') + ' при всех n > N(M)')] });
+      let b; const E1 = B ? null : exact(S(POW(g0, MONE))); if (E1 && !E1.q && nv(E1.c) > 0) { b = null; const G = g0; steps.push({ cap: 'Требуем ' + (s > 0 ? an + GT + '<i>M</i>' : an + LT + '−<i>M</i>'), h: [hn(G) + GT + '<i>M</i>'] }); const I = solveIneq({ c: E1.c, L: E1.L, m: E1.m, ln: E1.ln }, true); steps[steps.length - 1].h.push(...I.h); return finN(f, steps, tags, I, 1, '', null, eps, true, true); }
+      try { b = bnd2(B ? S(ADD([s > 0 ? A : MUL([MONE, A]), MUL([MONE, FN('abs', B)])])) : g0, false); } catch (e) { if (!e.no && !e.lim) throw e; throw new Error('Предел бесконечен, оценить не умею'); }
+      const G = bForm(b); if (!(nv(b.q) > 1 + 1e-12) && !(rc(b.p, ZERO) > 0)) throw new Error('Предел бесконечен, оценить не умею'); let bb = b; if (nv(b.q) > 1 + 1e-12 && rc(b.p, ZERO) > 0) bb = B0(b.c, ZERO, b.q, b.n0, b.rows.concat([hn(G) + GE + hn(bForm(B0(b.c, ZERO, b.q)))])); if (nv(b.q) > 1 + 1e-12 && rc(b.p, ZERO) < 0) throw new Error('Предел бесконечен, оценить не умею');
+      const G2 = bForm(bb); steps.push({ cap: 'Оцениваем снизу чем-то простым', h: uniq(bb.rows).concat(['⇒ ' + (s > 0 ? an : '−' + an) + GE + hn(G2) + suf(bb.n0)]) });
+      const F2 = nv(bb.q) > 1 + 1e-12 ? { q: S(POW(bb.q, MONE)), c: POW(bb.c, MONE) } : { c: POW(bb.c, MONE), L: { a: ONE, b: ZERO }, m: bb.p }, I = solveIneq(F2, true); steps.push({ cap: 'Требуем, чтобы было больше M', h: [hn(G2) + GT + '<i>M</i>'].concat(I.h) });
+      return finN(f, steps, tags, I, bb.n0, '', null, eps, true, true);
+    }
+    /* ---------- ряды ---------- */
+    const SUM = h => '<span class="sg">∑</span> ' + h;
+    const PS = p => isVal(p, 1) ? frac('1', nI) : hn(POW(X, nneg(p)));
+    const shift1 = n => { n = S(n); if (!hasX(n)) return n; if (n.t === 'var') return S(ADD([X, ONE])); if (n.t === 'fn') return S(FN(n.f, S(expandAll(shift1(n.u))))); if (n.t === 'pow') { const b = shift1(n.b); return S(POW(polyCoeffs(b) && deg(polyCoeffs(b)) === 1 ? S(expandAll(b)) : b, hasX(n.e) ? S(expandAll(shift1(n.e))) : n.e)); } if (polyCoeffs(n)) { const r = S(subs(n, ADD([X, ONE]))); try { return S(expandAll(r)); } catch (e) { return r; } } return S({ t: n.t, a: n.a.map(shift1) }); };
+    const hasFact = n => has(n, q => q.t === 'fn' && q.f === 'fact');
+    function ratioN(b) {                       // bₙ₊₁/bₙ с сокращением
+      const fl = [], r = factorsOf(S(b)).map(f => {
+        if (!hasX(f)) return ONE; let e = ONE, g0 = f; if (f.t === 'pow' && !hasX(f.e)) { g0 = f.b; e = S(f.e); }
+        let q; if (g0.t === 'fn' && g0.f === 'fact') { const l = linear(S(expandAll(g0.u))); if (!l || !isInt(l.a) || l.a.p <= 0n || l.a.p > 6n) throw NO('fact'); const ms = []; for (let j = 1n; j <= l.a.p; j++) ms.push(S(expandAll(ADD([g0.u, N(j)])))); q = S(MUL(ms)); const h = hn(shift1(g0)) + ' = ' + hn(g0) + ms.map(m => m.t === 'add' ? par(hn(m)) : DOT + hn(m)).join(''); if (!fl.includes(h)) fl.push(h); }
+        else if (g0.t === 'fn' && g0.f === 'exp') q = S(FN('exp', S(expandAll(ADD([shift1(g0.u), MUL([MONE, g0.u])])))));
+        else if (g0.t === 'pow' && hasX(g0.e)) { const de = S(expandAll(ADD([shift1(g0.e), MUL([MONE, g0.e])]))), u1 = shift1(g0.b); q = hasX(g0.b) ? S(MUL([POW(u1, de), POW(S(MUL([u1, POW(g0.b, MONE)])), g0.e)])) : S(POW(g0.b, de)); }
+        else q = S(MUL([shift1(g0), POW(g0, MONE)])); return S(POW(q, e)); });
+      let q = S(MUL(r.concat([ONE]))); try { const pf = [], ot = []; factorsOf(q).forEach(f => { const [bb, e] = baseExp(f); if (polyCoeffs(bb) && isInt(e)) factorPoly(bb).forEach(z => pf.push(S(POW(z, e)))); else ot.push(f); }); const z = S(MUL(pf.concat(ot, [ONE]))); if (size(z) <= size(q) + 2) q = z; } catch (e) {} return { r: q, fl };
+    }
+    const cvg = { yes: ' ⇒ ряд сходится', no: ' ⇒ ряд расходится' };
+    function posSeries(b, o, nm, D) {          // положительный ряд; → { conv, tag }
+      nm = nm || an; const vb = () => val(b, CN);
+      // геометрический
+      const E = exact(b), jb = joinExp(b); let ge = null; { const fs = factorsOf(jb), x = fs.filter(hasX); if (x.length === 1 && (x[0].t === 'pow' && !hasX(x[0].b) || x[0].t === 'fn' && x[0].f === 'exp')) { const l = linear(S(expandAll(x[0].u || x[0].e))); if (l) ge = S(POW(x[0].t === 'pow' ? x[0].b : CE, l.a)); } }
+      if (ge && nv(ge) > 0) { const conv = nv(ge) < 1 - 1e-12; o.push({ cap: 'Геометрический ряд (прогрессия)', h: [(hn(jb) !== hn(b) ? hn(b) + ' = ' + hn(jb) : nm + ' = ' + hn(b)), 'знаменатель <i>q</i> = ' + R(nice(ge)) + (conv ? LT + '1' + cvg.yes : GE + '1' + cvg.no)] }); return { conv, tag: 'геометрический ряд', q: ge }; }
+      // эталонный
+      { const [k, r] = splitCoef(b); const m = r && (r.t === 'pow' && r.b.t === 'var' && isNum(r.e) || r.t === 'var') ? nneg(baseExp(r)[1]) : null; if (m && m.p > 0n) { const conv = rc(m, ONE) > 0; o.push({ cap: 'Эталонный ряд ' + SUM('1/<i>n<sup>p</sup></i>'), h: [nm + ' = ' + hn(b) + ', <i>p</i> = ' + R(m), '<i>p</i> = ' + R(m) + (conv ? GT + '1' + cvg.yes : LE + '1' + cvg.no + (isVal(m, 1) ? ' ' + hint('гармонический ряд') : ''))] }); return { conv, tag: isVal(m, 1) ? 'гармонический ряд' : 'эталонный ряд 1/nᵖ' }; } }
+      const V = vb(), fc = hasFact(b), upv = factorsOf(b).filter(f => { const q = f.t === 'pow' && !hasX(f.e) ? f.b : f; return q.t === 'pow' && hasX(q.e) && hasX(q.b); }), ex = factorsOf(b).some(f => (f.t === 'pow' && hasX(f.e) && !hasX(f.b)) || (f.t === 'fn' && f.f === 'exp' && linear(S(f.u))) || f.t === 'pow' && f.b.t === 'pow');
+      // необходимое условие
+      const nec = () => { const l = limSteps(b); o.push({ cap: 'Необходимое условие: ' + nm + ' → 0?', _v: false, h: [LM(CN) + hn(b)] }, ...l.st, { cap: 'Общий член не стремится к 0', h: ['lim ' + nm + ' = ' + valH(l.V) + ' ≠ 0' + cvg.no] }); return { conv: false, tag: 'необходимое условие' }; };
+      if (V && V.k === 'dne' && !V.o) return null; if (V && !isC0(V) && V.k !== 'dne' && !fc) return nec();
+      // Коши
+      if (!fc && upv.length) {
+        const rt = S(MUL(factorsOf(b).map(f => { const q = f.t === 'pow' && !hasX(f.e) ? [f.b, f.e] : [f, ONE]; if (q[0].t === 'pow' && hasX(q[0].e)) return POW(q[0].b, S(expandAll(MUL([q[0].e, q[1], POW(X, MONE)])))); if (f.t === 'fn' && f.f === 'exp') return FN('exp', S(expandAll(MUL([f.u, POW(X, MONE)])))); return POW(f, POW(X, MONE)); })));
+        const l = limSteps(rt); if (l.V && (l.V.k === 'inf' || l.V.k === 'num' && Math.abs(nv(l.V.c) - 1) > 1e-9)) { const conv = l.V.k === 'num' && nv(l.V.c) < 1; o.push({ cap: 'Радикальный признак Коши', h: ['смотрим lim <sup class="ri"><i>n</i></sup>√' + nm, '<sup class="ri"><i>n</i></sup>√' + nm + ' = ' + hn(rt)] }, ...l.st, { cap: 'Вывод по Коши', h: ['<i>q</i> = ' + valH(l.V) + (conv ? LT + '1' + cvg.yes : GT + '1' + cvg.no)] }); return { conv, tag: 'признак Коши' }; }
+      }
+      // Даламбер
+      if (fc || ex || upv.length) {
+        let rr = null; try { rr = ratioN(b); } catch (e) { if (!e.no) throw e; } if (rr) { const l = limSteps(rr.r); if (l.V && (l.V.k === 'inf' || l.V.k === 'num')) {
+          const b1 = shift1(b), one = l.V.k === 'num' && Math.abs(nv(l.V.c) - 1) < 1e-9, conv = l.V.k === 'num' && nv(l.V.c) < 1, nx = nm.replace('n</sub>', 'n+1</sub>'), raw = S(MUL([b1, POW(b, MONE)]));
+          const h = [nx + ' = ' + hn(b1)].concat(rr.fl.map(hint), [frac(nx, nm) + ' = ' + hn(raw)]); if (hn(raw) !== hn(rr.r)) h.push('= ' + hn(rr.r));
+          if (!one) { o.push({ cap: 'Признак Даламбера', h }, ...l.st, { cap: 'Вывод по Даламберу', h: ['<i>q</i> = ' + valH(l.V) + (conv ? LT + '1' + cvg.yes : GT + '1' + cvg.no)] }); return { conv, tag: 'признак Даламбера', fast: conv }; }
+          o.push({ cap: 'Признак Даламбера не помогает', h: h.concat(['<i>q</i> = 1 ⇒ нужен другой признак']) });
+        } } }
+      if (V && !isC0(V) && V.k !== 'dne') { if (fc) { o.push({ cap: 'Общий член не стремится к 0', h: ['lim ' + nm + ' = ' + valH(V) + cvg.no] }); return { conv: false, tag: 'необходимое условие' }; } return nec(); }
+      // ограниченный колеблющийся множитель
+      const os = factorsOf(b).filter(f => { const v = val(f, CN); return v && v.k === 'dne' && v.o; });
+      if (os.length) { const g0 = S(MUL(factorsOf(b).filter(f => !os.includes(f)).concat([ONE]))), O = S(MUL(os)), q = osc(O); if (!q) return null; const lo = Math.max(0, Math.floor(q.lo * 100) / 100), hi = Math.ceil(q.hi * 100 - 1e-6) / 100, sub = [], r = posSeries(g0, sub, bn, D); if (!r) return null;
+        if (r.conv) { o.push({ cap: 'Признак сравнения', h: [hn(O) + LE + fmtN(hi, 2), nm + LE + (hi === 1 ? '' : fmtN(hi, 2) + DOT) + hn(g0) + ' = ' + (hi === 1 ? '' : fmtN(hi, 2) + DOT) + bn] }, ...sub, { cap: 'Вывод', h: ['больший ряд сходится' + cvg.yes] }); return { conv: true, tag: 'признак сравнения' }; }
+        if (lo > 0.005) { o.push({ cap: 'Признак сравнения', h: [hn(O) + GE + fmtN(lo, 2), nm + GE + fmtN(lo, 2) + DOT + hn(g0) + ' = ' + fmtN(lo, 2) + DOT + bn] }, ...sub, { cap: 'Вывод', h: ['меньший ряд расходится' + cvg.no] }); return { conv: false, tag: 'признак сравнения' }; } return null; }
+      // сравнение по порядку роста
+      const L = lead(b, CN); if (!L || L.sides) return null; const m = L.m, p = nneg(isNum(m.p) ? m.p : recog(nv(m.p)) || ONE), cmpTo = (ref, refH, txt, want) => { const t = tidyMul(S(MUL([b, POW(ref, MONE)]))), l = limSteps(t); return { l, t, h: [frac(nm, refH) + ' = ' + hn(t)] }; };
+      if (m.E.length) { if (mSgn(m) > 0) return nec(); const rf = S(POW(X, N(-2))), z = cmpTo(rf, frac('1', nI + '<sup>2</sup>')); if (!z.l.V || !isC0(z.l.V)) return null; o.push({ cap: 'Сравниваем с ' + SUM('1/<i>n</i>²'), h: z.h }, ...z.l.st, { cap: 'Вывод', h: [nm + ' убывает быстрее 1/<i>n</i>², а ' + SUM('1/<i>n</i>²') + ' сходится' + cvg.yes] }); return { conv: true, tag: 'предельный признак сравнения' }; }
+      const lg = !isZ(m.q) || !isZ(m.r), pv = nval(p);
+      if (!lg) { const rf = S(POW(X, nneg(p))), z = cmpTo(rf, PS(p)), conv = pv > 1; if (!z.l.V || z.l.V.k !== 'num' || isZ(z.l.V.c)) return null; o.push({ cap: 'Предельный признак сравнения с ' + SUM(PS(p)), h: z.h, note: 'степень 1/<i>n<sup>p</sup></i> берём по старшим степеням' }, ...z.l.st, { cap: 'Вывод', h: ['lim = ' + valH(z.l.V) + ' — конечное число, не 0 ⇒ ряды ведут себя одинаково', SUM(PS(p)) + ': <i>p</i> = ' + R(p) + (conv ? GT + '1' + cvg.yes : LE + '1' + cvg.no)] }); return { conv, tag: 'предельный признак сравнения' }; }
+      if (Math.abs(pv - 1) > 1e-9) { const conv = pv > 1, s = conv ? recog((1 + pv) / 2) || N(3, 2) : ONE, rf = S(POW(X, nneg(s))), z = cmpTo(rf, PS(s)); if (!z.l.V || (conv ? !isC0(z.l.V) : z.l.V.k !== 'inf')) return null; o.push({ cap: 'Сравниваем с ' + SUM(PS(s)), h: z.h, note: 'логарифм растёт медленнее любой степени' }, ...z.l.st, { cap: 'Вывод', h: [(conv ? 'lim = 0: ' + nm + ' меньше, а ' + SUM(PS(s)) + ' сходится (<i>p</i> = ' + R(s) + GT + '1)' + cvg.yes : 'lim = +∞: ' + nm + ' больше, а ' + SUM(PS(s)) + ' расходится' + cvg.no)] }); return { conv, tag: 'предельный признак сравнения' }; }
+      // p = 1: логарифмы, интегральный признак
+      const qv = nv(m.q), rv = nv(m.r); if (qv > 1e-9 || Math.abs(qv) < 1e-9 && rv > 0) { const z = cmpTo(S(POW(X, MONE)), PS(ONE)); o.push({ cap: 'Сравниваем с гармоническим рядом ' + SUM('1/<i>n</i>'), h: z.h }, ...z.l.st, { cap: 'Вывод', h: ['lim = +∞: ' + nm + ' больше, а ' + SUM('1/<i>n</i>') + ' расходится' + cvg.no] }); return { conv: false, tag: 'предельный признак сравнения' }; }
+      const s = S(MUL([MONE, m.q])), s2 = S(MUL([MONE, m.r])), sv = nv(s), ref = S(MUL([POW(X, MONE), POW(FN('ln', X), m.q), POW(FN('ln', FN('ln', X)), m.r)])), same0 = eqN(S(MUL([b, POW(ref, MONE)])), S(MUL([b, POW(ref, MONE)]))) && !hasX(S(MUL([b, POW(ref, MONE)]))); let conv, h;
+      const pre = []; if (!same0) { const z = cmpTo(ref, hn(ref)); if (!z.l.V || z.l.V.k !== 'num' || isZ(z.l.V.c)) return null; pre.push({ cap: 'Предельный признак сравнения с ' + SUM(hn(ref)), h: z.h }, ...z.l.st, { cap: 'Ряды ведут себя одинаково', h: ['lim = ' + valH(z.l.V) + ' ≠ 0 ⇒ исследуем ' + SUM(hn(ref))] }); }
+      const it = h0 => '∫' + h0, tl = nv(s2) !== 0; if (!tl) { conv = sv > 1 + 1e-9; const one = Math.abs(sv - 1) < 1e-9, F = one ? 'ln <i>t</i>' : H(S(MUL([POW(ADD([ONE, MUL([MONE, s])]), MONE), POW(X, ADD([ONE, MUL([MONE, s])]))])), { v: 't', a: INF, d: 0 }); h = [it(frac('d<i>x</i>', '<i>x</i>' + (one ? ' ln <i>x</i>' : ' ln<sup>' + R(s) + '</sup><i>x</i>'))) + ', <i>t</i> = ln <i>x</i>, d<i>t</i> = d<i>x</i>/<i>x</i>', '= ' + it(frac('d<i>t</i>', one ? '<i>t</i>' : '<i>t</i><sup>' + R(s) + '</sup>')) + ' = ' + F, 'при <i>t</i> → +∞ ' + (conv ? 'стремится к 0 ⇒ интеграл сходится' : '→ +∞ ⇒ интеграл расходится')]; }
+      else { if (Math.abs(sv - 1) > 1e-9) { conv = sv > 1; } else conv = nv(s2) > 1 + 1e-9; h = [it(hn(ref).replace(/<i>n<\/i>/g, '<i>x</i>') + ' d<i>x</i>') + ', <i>t</i> = ln <i>x</i>', '= ' + it(frac('d<i>t</i>', (isVal(s, 1) ? '<i>t</i>' : '<i>t</i><sup>' + R(s) + '</sup>') + ' ln' + (isVal(s2, 1) ? '' : '<sup>' + R(s2) + '</sup>') + ' <i>t</i>')), conv ? 'интеграл сходится' : 'интеграл расходится']; }
+      o.push(...pre, { cap: 'Интегральный признак', h: h.concat([(conv ? 'ряд ведёт себя как интеграл' + cvg.yes : 'ряд ведёт себя как интеграл' + cvg.no)]) }); return { conv, tag: 'интегральный признак' };
+    }
+    function telescope(f, n0) {                // сумма, если считается точно
+      f = S(f); const t0 = N(BigInt(n0));
+      if (f.t === 'add' && f.a.length === 2) for (const [i, j] of [[0, 1], [1, 0]]) { const T = f.a[i], U = f.a[j], T1 = shift1(T); if (Math.abs(ev(S(ADD([T1, U])), 7.3)) < 1e-11 && Math.abs(ev(S(ADD([T1, U])), 19.1)) < 1e-11) { const v = val(T1, CN), a0 = S(subs(T, t0)); if (!v || v.k === 'dne' || !isFinite(nv(a0))) return null; return { h: ['<i>S<sub>n</sub></i> = ' + (isZ(a0) ? '' : R(nice(a0)) + ' ') + (() => { const s = splitSign(S(MUL([MONE, MUL([MONE, U])]))); return (s.neg ? '− ' : isZ(a0) ? '' : '+ ') + hn(s.body); })() + ' ' + hint('соседние слагаемые сокращаются')], V: v.k === 'num' ? { k: 'num', c: nice(S(ADD([a0, MUL([MONE, v.c])]))) } : { k: 'inf', s: -v.s } }; } }
+      let tg; try { tg = together(f); } catch (e) { return null; } const P = polyCoeffs(S(expandAll(S(MUL(tg.nf.concat([ONE])))))), Q = polyCoeffs(S(expandAll(S(MUL(tg.df.concat([ONE])))))); if (!P || !Q || deg(Q) < 2 || deg(Q) > 4 || deg(P) > deg(Q) - 2) return null; const rs = rationalRoots(Q); if (rs.length !== deg(Q) || new Set(rs.map(key)).size !== rs.length) return null;
+      const dQ = S(diff(polyNode(Q))), T = rs.map(r => ({ r: nneg(r), A: ndiv(S(polyEval(P, r)), S(subs(dQ, r))) })); if (T.some(t => !isNum(t.A))) return null; T.sort((a, b) => rc(a.r, b.r)); const r0 = T[0].r; if (T.some(t => !isInt(nadd(t.r, nneg(r0)))) || nval(r0) + n0 <= 0) return null;
+      let s = ZERO; T.forEach(t => { const k = Number(nadd(t.r, nneg(r0)).p); for (let j = 0; j < k; j++) s = nadd(s, nmul(nneg(t.A), ndiv(ONE, nadd(nadd(t0, r0), N(BigInt(j)))))); });
+      return { h: [hn(f) + ' = ' + signed(T.filter(t => t.A.p !== 0n).sort((a, b) => (a.A.p < 0n ? 1 : 0) - (b.A.p < 0n ? 1 : 0)).map(t => { const z = splitSign(S(MUL([t.A, POW(ADD([X, t.r]), MONE)]))); return { neg: z.neg, h: hn(z.body) }; })), hint('при сложении почти все слагаемые сокращаются, остаются первые')], V: { k: 'num', c: s } };
+    }
+    function series(f0, start) {
+      VC = new Map(); LC.clear(); let f = S(f0); const steps = [], tags = []; if (!hasX(f)) { if (isVal(f, 0)) throw new Error('Все члены равны 0'); return { verdict: 'расходится', kind: 'div', tags: ['необходимое условие'], steps: clean([{ cap: 'Необходимое условие', h: [an + ' = ' + R(f) + ' ≠ 0' + cvg.no] }, { cap: 'Ответ', h: ['ряд расходится'], ans: true, _v: false }]) }; }
+      let n0 = start === undefined ? 1 : start, moved = false; const okA = k => { const v = ev(f, k); return isFinite(v) || v === Infinity && hasFact(f); }; while (n0 < (start === undefined ? 1 : start) + 12 && !okA(n0)) { n0++; moved = true; } for (let k = n0; k < n0 + 30; k++) if (!okA(k) && k < 100) { n0 = k + 1; moved = true; }
+      if (moved) steps.push({ cap: 'Начало ряда', h: [an + ' не определён при ' + nI + ' = ' + (n0 - 1) + ' ⇒ начинаем с ' + nI + ' = ' + n0, hint('первые члены на сходимость не влияют')] });
+      let { A, B } = altSplit(f), alt = false, b = A, kind, r;
+      const done = (verdict, kd, tg, extra) => { steps.push({ cap: 'Ответ', h: ['ряд ' + verdict].concat(extra || []), ans: true, _v: false }); return Object.assign({ verdict, kind: kd, tags: uniq(tags.concat(tg || [])), steps: clean(steps), n0 }, extra && extra.sum ? { sumH: extra.sum } : {}); };
+      if (B) { if (isZ(A) || !hasX(A) && isZ(A)) { alt = true; b = B; } else { const vA = val(A, CN), vB = val(B, CN); if (!vA || !vB) throw new Error('Не удалось'); if (!isC0(vA) || !isC0(vB)) { steps.push({ cap: 'Общий член не стремится к 0', h: [hn(f) + ' не стремится к 0' + cvg.no] }); return done('расходится', 'div', 'необходимое условие'); }
+          const so = [], ra = posAny(A, so), sb = [], rb = altOnly(B, sb); if (!ra || !rb) throw new Error('Не умею исследовать этот ряд'); tags.push('сумма двух рядов'); steps.push({ cap: 'Разбиваем на два ряда', h: [an + ' = ' + hn(A) + ' + ' + '(−1)<sup><i>n</i></sup>' + DOT + par(hn(B))] }); so.forEach((s, i) => steps.push(i ? s : Object.assign({}, s, { cap: '<b>Первый.</b> ' + s.cap }))); sb.forEach((s, i) => steps.push(i ? s : Object.assign({}, s, { cap: '<b>Второй.</b> ' + s.cap })));
+          if (ra.conv && rb.conv) return done(rb.abs ? 'сходится абсолютно' : 'сходится условно', rb.abs ? 'abs' : 'cond', [ra.tag].concat(rb.tags)); if (ra.conv !== rb.conv) return done('расходится', 'div', [ra.tag].concat(rb.tags), [hint('сходящийся + расходящийся = расходящийся')]); throw new Error('Не умею исследовать этот ряд'); } }
+      function posAny(g0, o) { const s = signN(g0); return s ? posSeries(s < 0 ? S(MUL([MONE, g0])) : g0, o, bn) : null; }
+      function signN(g0) { let s = 0; for (const k of [30, 47, 61, 88, 120, 151]) { const v = ev(g0, k); if (v === 0) continue; if (!isFinite(v)) { if (hasFact(g0) || hasPowX(g0)) continue; return 0; } if (s && Math.sign(v) !== s) return 0; s = Math.sign(v); } if (!s) for (const k of [5, 7, 9, 12]) { const v = Math.sign(ev(g0, k)); if (s && v && v !== s) return 0; s = v || s; } return s; }
+      function altOnly(g0, o) {                // Σ (−1)ⁿ g0
+        const s = signN(g0); if (!s) return null; const q = s < 0 ? S(MUL([MONE, g0])) : g0, v = val(q, CN), t2 = [];
+        if (v && !isC0(v) && v.k !== 'dne' && !hasFact(q)) { const l = limSteps(q); o.push({ cap: 'Необходимое условие', _v: false, h: [bn + ' = ' + mod(an) + ' = ' + hn(q)] }, ...l.st, { cap: 'Общий член не стремится к 0', h: ['lim ' + bn + ' = ' + valH(l.V) + ' ≠ 0' + cvg.no] }); return { conv: false, tags: ['необходимое условие'] }; }
+        const oa = [], ra = posSeries(q, oa, bn); if (!ra) return null; o.push({ cap: 'Ряд знакочередующийся. Сначала ряд из модулей', h: [bn + ' = ' + mod(an) + ' = ' + hn(q)] }, ...oa.map(z => Object.assign({}, z, { h: [].concat(z.h).map(h => h.replace('⇒ ряд сходится', '⇒ ряд из модулей сходится').replace('⇒ ряд расходится', '⇒ ряд из модулей расходится')) })));
+        if (ra.conv) return { conv: true, abs: true, tags: [ra.tag] }; if (v && !isC0(v)) return { conv: false, tags: [ra.tag] };
+        // Лейбниц: монотонность
+        let m = n0; { let last = n0 - 1; for (let k = n0; k < 3000; k++) if (!(ev(q, k + 1) < ev(q, k))) last = k; if (last > 1500) return null; m = last + 1; } let dq = null; try { dq = S(diff(q)); } catch (e) {} const Vd = dq ? valueInf(dq) : null; if (dq) { for (const x of [5e3, 1e5]) if (!(evalNode(dq, x) <= 0)) return null; }
+        const l = limSteps(q), dh = dq && size(dq) < 26 ? (() => { try { return niceFrac(dq).h.replace(/<i>x<\/i>/g, '<i>x</i>'); } catch (e) { return R(dq); } })() : ''; const inc = q.t === 'pow' && isNum(S(q.e)) && S(q.e).p < 0n || factorsOf(q).filter(hasX).every(z => baseExp(z)[1].p < 0n);
+        o.push({ cap: 'Признак Лейбница', h: ['1) ' + bn + ' убывает' + (m > 1 ? ' при ' + nI + GE + m : '') + (inc ? ': знаменатель растёт' : dh ? ': <i>b</i>′(<i>x</i>) = ' + dh + LT + '0' : ''), '2) lim ' + bn + ' = 0'] }, ...(l.st.length < 5 ? l.st : []), { cap: 'Вывод по Лейбницу', h: ['оба условия выполнены ⇒ ряд сходится, но не абсолютно'] }); return { conv: true, abs: false, tags: [ra.tag, 'признак Лейбница'] };
+      }
+      if (alt) { r = altOnly(b, steps); if (!r) throw new Error('Не умею исследовать этот ряд'); tags.push(...r.tags); const g2 = gsum(f); return r.conv ? done(r.abs ? 'сходится абсолютно' : 'сходится условно', r.abs ? 'abs' : 'cond', [], r.abs && g2 ? g2 : null) : done('расходится', 'div'); }
+      function gsum(ff) { const { A: a0, B: b0 } = altSplit(ff); let q = null, s1 = ev(ff, n0); const E = exact(b0 && isZ(a0) ? b0 : a0); if (!E || !E.q) return null; q = b0 && isZ(a0) ? S(MUL([MONE, E.q])) : E.q; const first = nice(S(MUL([E.c, POW(E.q, N(BigInt(n0))), b0 && isZ(a0) && n0 % 2 ? MONE : ONE]))), S0 = nice(S(MUL([first, POW(ADD([ONE, MUL([MONE, q])]), MONE)]))); if (Math.abs(nv(first) - s1) > 1e-9 * Math.max(1, Math.abs(s1))) return null; const x = ['сумма = ' + frac('первый член', '1 − <i>q</i>') + ' = ' + frac(R(first), '1 ' + (nv(q) < 0 ? '+ ' : '− ') + R(absN(q))) + ' = ' + R(S0)]; x.sum = R(S0); x.sv = nv(S0); return x; }
+      const s = signN(b);
+      if (!s) {                                // sin n и подобное
+        const tr = factorsOf(b).filter(q => hasFn(q, ['sin', 'cos'])), g0 = S(MUL(factorsOf(b).filter(q => !tr.includes(q)).concat([ONE]))); if (tr.length && !hasX(g0)) { steps.push({ cap: 'Общий член не стремится к 0', h: [hn(f) + ' колеблется и к 0 не стремится' + cvg.no] }); return done('расходится', 'div', 'необходимое условие'); } if (!tr.length || tr.some(q => { const v = val(q, CN); return !v || !(v.k === 'dne' && v.o); })) throw new Error('Не умею исследовать этот ряд'); const O = S(MUL(tr)), q = osc(O), hi = Math.ceil(Math.max(Math.abs(q.lo), Math.abs(q.hi)) * 100 - 1e-6) / 100, vg = val(g0, CN); if (!isC0(vg)) { steps.push({ cap: 'Общий член не стремится к 0', h: [hn(O) + ' колеблется, а ' + hn(g0) + ' → ' + valH(vg) + cvg.no] }); return done('расходится', 'div', 'необходимое условие'); }
+        const oa = [], sg0 = signN(g0), ra = posSeries(sg0 < 0 ? S(MUL([MONE, g0])) : g0, oa, bn); if (!ra) throw new Error('Не умею исследовать этот ряд'); if (ra.conv) { steps.push({ cap: 'Знаки разные ⇒ смотрим модули', h: [mod(hn(O)) + LE + fmtN(hi, 2), mod(an) + LE + (hi === 1 ? '' : fmtN(hi, 2) + DOT) + hn(absH(g0)) + ' = ' + (hi === 1 ? '' : fmtN(hi, 2) + DOT) + bn] }, ...oa); return done('сходится абсолютно', 'abs', ['признак сравнения', ra.tag]); }
+        const u = tr.length === 1 && tr[0].t === 'fn' && (tr[0].f === 'sin' || tr[0].f === 'cos') ? linear(S(tr[0].u)) : null; if (!u || !isNum(u.a)) throw new Error('Не умею исследовать этот ряд'); steps.push({ cap: 'Признак Дирихле', h: ['частичные суммы ' + SUM(hn(O)) + ' ограничены', hn(absH(g0)) + ' монотонно → 0', '⇒ ряд сходится'], note: 'абсолютно не сходится: |sin <i>u</i>| ≥ sin²<i>u</i> = (1 − cos 2<i>u</i>)/2, а ' + SUM(hn(absH(g0)) + '/2') + ' расходится' }); return done('сходится условно', 'cond', 'признак Дирихле'); }
+      const q = s < 0 ? S(MUL([MONE, b])) : b; if (s < 0) steps.push({ cap: 'Все члены отрицательные: выносим минус', h: [SUM(hn(f)) + ' = −' + SUM(hn(q))] });
+      const tl = telescope(f, n0); if (tl && tl.V.k === 'inf') { steps.push({ cap: 'Частичная сумма', h: tl.h.concat(['<i>S<sub>n</sub></i> → ' + valH(tl.V) + cvg.no]) }); return done('расходится', 'div', 'частичные суммы'); }
+      r = posSeries(q, steps); if (!r) throw new Error('Не умею исследовать этот ряд'); tags.push(r.tag);
+      if (!r.conv) return done('расходится', 'div'); const gs = gsum(f); if (gs) return done('сходится', 'conv', [], gs); if (tl) { steps.push({ cap: 'Сумма ряда', h: tl.h.concat(['сумма = ' + valH(tl.V)]) }); const x = []; x.sum = valH(tl.V); return done('сходится', 'conv', [], x); } return done('сходится', 'conv');
+    }
+    return { side(f, a, d) { return valueInf(toInf(S(f), a, d)); }, any: limitAny, seqN, series, agree(o, r) { if (!o || !r) return false; if (r.kind === 'num') { const v = o.ansNode ? nv(o.ansNode) : o.ans === '0' ? 0 : NaN; return Math.abs(v - nv(r.V.c)) < 1e-9 * Math.max(1, Math.abs(v)); } return r.kind === 'inf' && /∞/.test(o.ans) && (!r.V.s || (r.V.s > 0 ? '+∞' : '−∞') === o.ans); } };
   })();
 
   function expandO(f, x0, n) { return limit(f, { kind: 'num', node: x0 || ZERO, expand: n }); }

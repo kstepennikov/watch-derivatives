@@ -39,24 +39,30 @@
     par: { badge: '<i>x</i>(<i>t</i>)', name: 'Параметр.' },
     apx: { badge: '≈', name: 'Приближённо' },
     inv: { badge: '<i>y</i>(<i>x</i>)', name: 'Исследование' },
-    ser: { badge: '<i>o</i>(<i>x</i><sup>n</sup>)', name: 'o-малое' }
+    ser: { badge: '<i>o</i>(<i>x</i><sup>n</sup>)', name: 'o-малое' },
+    seq: { badge: '<i>N</i>(ε)', name: 'N(ε)' },
+    ryd: { badge: '∑', name: 'Ряды' }
   };
-  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's'] };
   const CHIPM = {
     der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
     imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
     par: { f: '<i>x</i>(<i>t</i>)', g: '<i>y</i>(<i>t</i>)', pt: '<i>t</i><sub>0</sub>' },
     apx: { f: 'число', dl: 'Δ' },
-    ser: { f: '<i>f</i>', n: 'до <i>x</i><sup>n</sup>, n', x0: '<i>x</i><sub>0</sub>' }
+    ser: { f: '<i>f</i>', n: 'до <i>x</i><sup>n</sup>, n', x0: '<i>x</i><sub>0</sub>' },
+    seq: { f: '<i>a<sub>n</sub></i>', e: 'ε' },
+    ryd: { f: '<i>a<sub>n</sub></i>', s: 'с <i>n</i>' }
   };
   const PHM = {
     der: { p: 'x₀ — для касательной' },
     imp: { f: 'левая часть (x, y)', g: 'правая часть (x, y)', px: 'x₀ — для касательной', py: 'y₀ — для касательной' },
     par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' },
-    apx: { f: 'число: ⁴√1.24, sin(0.3)…', dl: 'Δ, например 0.001' }
+    apx: { f: 'число: ⁴√1.24, sin(0.3)…', dl: 'Δ, например 0.001' },
+    seq: { f: 'aₙ, например n÷(n+1)', e: 'ε — по желанию' },
+    ryd: { f: 'aₙ, например 1÷n!', s: 'начало: 1' }
   };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001', e: '', s: '1' };
   const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, 0+, ∞, −∞, π', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
@@ -119,7 +125,7 @@
   const esc = c => c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '&' ? '&amp;' : c;
   const SLOT = '<span class="slot"></span>';
   function renderExpr(s, caret) {
-    let out = '';
+    let out = ''; const vl = VAR_L[mode], vs = vl ? letterAt(s, vl) : null;
     for (let i = 0; i < s.length; i++) {
       const c = s[i], nx = s[i + 1];
       if (c === '{') out += '<sup>';
@@ -128,7 +134,7 @@
       else if (c === '¦') out += '</span><span class="iden">' + (nx === '»' ? SLOT : '');
       else if (c === '»') out += '</span></span>';
       else if (c === 'x' || c === 'y') out += '<i>' + c + '</i>';
-      else if (c === 't' && !/[a-z]/.test(s[i - 1] || '') && !/[a-z]/.test(nx || '')) out += '<i>t</i>';
+      else if (vs && vs.has(i)) out += '<i>' + c + '</i>';
       else out += esc(c);
     }
     if (caret) { if (/[{«¦]$/.test(s)) out += SLOT; out += '<span class="caret"></span>'; }
@@ -145,6 +151,10 @@
     while (d-- > 0) s += ')';
     return s;
   }
+  // буква-переменная (t или n) среди имён функций: «nsin(n)» → n·sin(n)
+  const NAME_RE = /arcsin|arccos|arctan|arccot|arcctg|arctg|sinh|cosh|tanh|sqrt|cbrt|rtfour|rtfive|abs|exp|sin|cos|tan|cot|ctg|tg|ln|log|sh|ch|th|pi|[a-z]/g;
+  const VAR_L = { par: 't', seq: 'n', ryd: 'n' };
+  const letterAt = (s, ch) => { const o = new Set(); let m; NAME_RE.lastIndex = 0; while ((m = NAME_RE.exec(s))) if (m[0] === ch) o.add(m.index); return o; };
   const toParse = s0 => closeAll(s0).replace(/\{/g, '^(').replace(/\}/g, ')').replace(/«/g, '((').replace(/¦/g, ')/(').replace(/»/g, '))');
   function updatePowKey() {
     const t = top();
@@ -191,6 +201,7 @@
     let keys = PAGES[page].flat();
     if (mode === 'imp') keys = keys.map(k => k === '.' ? 'y' : k);
     if (mode === 'par') keys = keys.map(k => k === 'x' ? 't' : k);
+    if (mode === 'seq' || mode === 'ryd') keys = keys.map(k => k === 'x' ? 'n' : k === '.' && mode === 'ryd' ? '!' : k);
     keyMode = top();
     if (keyMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя / дроби
     keys.forEach(k => {
@@ -206,8 +217,8 @@
       if (k === '=' && keyMode) b.classList.add('half');
       if (k === '→') b.classList.add('exit');
       if (k === '^') { b.classList.add('pow'); powKey = b; }
-      if (k === 'y' || k === 't') b.classList.add('var');
-      b.innerHTML = (k === 'y' || k === 't') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      if (k === 'y' || k === 't' || k === 'n') b.classList.add('var');
+      b.innerHTML = (k === 'y' || k === 't' || k === 'n') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
     fitKeys();
@@ -261,7 +272,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser', '0': 'seq', '-': 'ryd' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -303,10 +314,10 @@
     if (n === 0) return '<i>f</i>(' + arg + ')';
     return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(' + arg + ')' : '<i>f</i><sup>(' + n + ')</sup>(' + arg + ')';
   }
-  const toParseM = s => mode === 'par' ? toParse(s).replace(/(^|[^a-z])t(?![a-z])/g, '$1x') : toParse(s);
+  const toParseM = s => { const p = toParse(s), v = VAR_L[mode]; if (!v) return p; const at = letterAt(p, v); return [...p].map((c, i) => at.has(i) ? 'x' : c).join(''); };
   function parseField(s, allowX) {
     const node = CAS.parse(toParseM(s));
-    if (!allowX && CAS.hasX(node)) throw new Error(mode === 'par' ? 'Здесь не должно быть t' : 'Здесь не должно быть x');
+    if (!allowX && CAS.hasX(node)) throw new Error('Здесь не должно быть ' + (VAR_L[mode] || 'x'));
     if (mode !== 'imp' && CAS.hasY(node)) throw new Error('y — в режиме «Неявная»');
     if (!allowX && CAS.hasY(node)) throw new Error('Здесь не должно быть y');
     return node;
@@ -379,6 +390,8 @@
     if (mode === 'apx') return goApx(f);
     if (mode === 'inv') return goInv(f);
     if (mode === 'ser') return goSer(f);
+    if (mode === 'seq') return goSeq(f);
+    if (mode === 'ryd') return goRyd(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -654,7 +667,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=34');
+      wk = new Worker('worker.js?v=35');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -743,6 +756,45 @@
     if (r.approx) card('примерно', '≈ ' + r.approx, { delay: 0.14, color: '#8e8e93', cls: 'check' });
     if (limOld) card('другой способ', 'через <i>o</i>-малое', { k: 'limo', tap: true, delay: 0.18, color: '#8e8e93', cls: 'check' });
   }
+  /* ---------- последовательность: N(ε) ---------- */
+  let seqRes = null, rydRes = null;
+  function goSeq(f) {
+    let e = null; if (fields.e) { try { e = CAS.evalNode(parseField(fields.e), 0); if (!(e > 0) || !isFinite(e)) throw new Error('ε должно быть больше 0'); } catch (x) { setField('e'); shake(x.message); return; } }
+    let r; try { r = CAS.LIM.seqN(f, e || undefined); } catch (x) { shake(x.message.length > 44 ? 'Не удалось' : x.message); return; }
+    seqRes = r; fx.innerHTML = '<i>a<sub>n</sub></i> = ' + shownExpr(fields.f); show(resultView); buzz([12, 30, 12]);
+    if (r.none) { card('lim <i>a<sub>n</sub></i>', 'предела нет', { k: 'sq', tap: true, color: COLORS[4] }); return; }
+    const L = r.isM ? 'M' : 'ε'; card('<i>N</i>(' + L + ') =', r.ans, { k: 'sq', tap: true, color: COLORS[3] });
+    card('предел', r.isM ? 'бесконечен, поэтому <i>a<sub>n</sub></i> сравниваем с большим <i>M</i>' : '<i>a</i> = ' + r.a, { k: 'sq', tap: true, color: COLORS[0], delay: 0.06, cls: r.isM ? 'check' : '' });
+    r.svg = ''; try { r.svg = seqSVG(r, e); } catch (x) { r.svg = ''; }
+    if (r.svg) { const g = card('рисунок', r.svg, { k: 'sq', tap: true, color: COLORS[1], delay: 0.1 }); g.querySelector('.val').classList.remove('big', 'huge'); g.classList.add('graph'); }
+    if (r.nums.length) card('на числах', r.nums.map(z => L + ' = ' + String(z.z).replace('.', ',') + ': с <i>n</i> = ' + z.n).join('<br>'), { k: 'sq', tap: true, color: '#8e8e93', cls: 'pts', delay: 0.14 });
+    if (r.proved === false) card('важно', 'оценка взята с запасом и проверена на числах, строгого вывода нет', { cls: 'check', color: COLORS[4], delay: 0.18 });
+  }
+  function seqSVG(r, e0) {                    // точки (n; aₙ), полоса a ± ε, граница N
+    const W = 168, H = 112, F = n => CAS.evalNode(r.f, n), good = e => { const n = Math.floor(r.Nf(e)) + 1; return n >= 3 && n <= 16; };
+    let e = e0; if (!e) { const L = r.isM ? [1e4, 1e3, 500, 200, 100, 50, 20, 10, 5, 3, 2] : [1, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.001]; e = L.filter(good).pop() || (r.isM ? 10 : 0.1); }
+    const N = Math.max(0, r.Nf(e)); if (N > 400) return ''; const K = Math.max(8, Math.ceil(N * 1.7) + 3), P = [];
+    for (let n = 1; n <= K; n++) { const y = F(n); if (isFinite(y)) P.push([n, y]); } if (P.length < 3) return '';
+    const a = r.isM ? 0 : r.av, up = r.isM && P[P.length - 1][1] < 0 ? -1 : 1; let lo, hi;
+    if (r.isM) { lo = Math.min(0, up * e * 1.8); hi = Math.max(0, up * e * 1.8); }
+    else { const q = P.slice(P.length > 6 ? 1 : 0).map(p => Math.abs(p[1] - a)).sort((x, y) => x - y), z = Math.max(e * 1.7, Math.min(q[q.length - 1], e * 6)); lo = a - (P.some(p => p[1] < a - 1e-9) ? z : e * 1.6); hi = a + (P.some(p => p[1] > a + 1e-9) ? z : e * 1.6); }
+    const pd = (hi - lo) * 0.06; lo -= pd; hi += pd; const X = n => 8 + (n - 0.5) / K * (W - 12), Y = y => (hi - y) / (hi - lo) * (H - 14) + 2, f1 = v => v.toFixed(1), yN = H - 3;
+    let h = '<svg class="gr sq" viewBox="0 0 ' + W + ' ' + H + '" width="100%">';
+    if (r.isM) h += '<line x1="0" y1="' + f1(Y(up * e)) + '" x2="' + W + '" y2="' + f1(Y(up * e)) + '" class="as"/><text x="3" y="' + f1(Y(up * e) - 3) + '" class="tk">' + (up < 0 ? '−' : '') + 'M = ' + fmt(up * e * up) + '</text>';
+    else h += '<rect x="0" y="' + f1(Y(a + e)) + '" width="' + W + '" height="' + f1(Y(a - e) - Y(a + e)) + '" class="bd"/><line x1="0" y1="' + f1(Y(a)) + '" x2="' + W + '" y2="' + f1(Y(a)) + '" class="as"/><text x="' + (W - 3) + '" y="' + f1(Y(a + e) - 2) + '" class="tk" text-anchor="end">a + ε</text><text x="' + (W - 3) + '" y="' + f1(Y(a - e) + 7) + '" class="tk" text-anchor="end">a − ε</text>';
+    const xN = 8 + N / K * (W - 12); h += '<line x1="' + f1(xN) + '" y1="0" x2="' + f1(xN) + '" y2="' + (H - 11) + '" class="tn"/><text x="' + f1(Math.min(W - 14, Math.max(8, xN))) + '" y="' + yN + '" class="nm" text-anchor="middle">N</text>';
+    const st = Math.max(1, Math.ceil(P.length / 60)); P.forEach((p, i) => { if (i % st) return; const y = Y(p[1]); if (y < -2 || y > H - 10) { h += '<path d="M' + f1(X(p[0]) - 2) + ' ' + (y < 0 ? 5 : H - 14) + ' h4 l-2 ' + (y < 0 ? -4 : 4) + ' z" class="of"/>'; return; } h += '<circle cx="' + f1(X(p[0])) + '" cy="' + f1(y) + '" r="' + (K > 30 ? 1.7 : 2.3) + '" class="' + (p[0] > N ? 'pe' : 'pn') + '"/>'; });
+    return h + '</svg><div class="note hint">' + (r.isM ? 'M' : 'ε') + ' = ' + String(e).replace('.', ',') + ': зелёные точки (<i>n</i> &gt; <i>N</i>) ' + (r.isM ? 'все за линией <i>M</i>' : 'все в полосе') + '</div>';
+  }
+  /* ---------- ряды ---------- */
+  function goRyd(f) {
+    let s = 1; if (fields.s) { try { s = CAS.evalNode(parseField(fields.s), 0); if (!Number.isInteger(s) || s < 0 || s > 50) throw new Error('Начало — целое от 0 до 50'); } catch (x) { setField('s'); shake(x.message); return; } }
+    let r; try { r = CAS.LIM.series(f, s); } catch (x) { shake(x.message.length > 44 ? 'Не удалось' : x.message); return; }
+    rydRes = r; fx.innerHTML = '∑<sub><i>n</i>=' + (r.n0 === undefined ? s : r.n0) + '</sub><sup>∞</sup> ' + shownExpr(fields.f); show(resultView); buzz([12, 30, 12]);
+    card('ряд', r.verdict, { k: 'ry', tap: true, color: r.kind === 'div' ? COLORS[4] : COLORS[1] });
+    card('как решаем', r.tags.map((t, i) => (r.tags.length > 1 ? (i + 1) + ') ' : '') + t).join('<br>'), { k: 'ry', tap: true, delay: 0.08, color: COLORS[0], cls: 'pts' });
+    if (r.sumH) card('сумма =', r.sumH, { k: 'ry', tap: true, delay: 0.12, color: COLORS[2] });
+  }
   function stepBoxes(list, raw) {
     return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
       (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => raw || i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => raw || i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => '<div class="fx-line">' + h + '</div>').join('') +
@@ -771,6 +823,10 @@
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
       html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(limRes.steps, true) + '</div>';
+    } else if (k === 'sq' || k === 'ry') {
+      const r = k === 'sq' ? seqRes : rydRes; if (!r) return;
+      title = k === 'sq' ? '<i>N</i>(' + (r.isM ? 'M' : 'ε') + ') — решение' : 'Ряд — решение'; stitle.style.color = k === 'sq' ? COLORS[3] : COLORS[1];
+      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(r.steps.concat(k === 'sq' && r.svg ? [{ cap: 'Рисунок', h: [r.svg] }] : []), true) + '</div>';
     } else if (k === 'limo') {
       if (!limOld) return;
       title = 'Через <i>o</i>-малое'; stitle.style.color = COLORS[3];
@@ -828,10 +884,10 @@
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser' }[P.get('m')];
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser', seq: 'seq', ryd: 'ryd' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }
