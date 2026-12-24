@@ -238,6 +238,10 @@ svg.gr { display: block; background: #111113; border-radius: 8px; }
 svg.gr .ax { stroke: #48484a; stroke-width: .8; }
 svg.gr .as { stroke: #bf5af2; stroke-width: 1; stroke-dasharray: 3 2.5; }
 svg.gr .cv { fill: none; stroke: #ff9f0a; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+svg.gr .cv.dim { opacity: .42; }
+svg.gr .ar { fill: #ffd60a; } svg.gr .tn { stroke: #30d158; stroke-width: 1.3; } svg.gr .op { fill: #111113; stroke: #fff; stroke-width: 1.2; }
+svg.gr .tk { font: 500 7px/1 -apple-system, system-ui, sans-serif; fill: #8e8e93; } svg.gr .nm { font: 700 9px/1 -apple-system, system-ui, sans-serif; fill: #fff; }
+.card.graph .note { line-height: 1.3; margin-top: 4px; }
 svg.gr .pe { fill: #30d158; } svg.gr .pi { fill: #0a84ff; } svg.gr .pz { fill: #fff; }
 .sl { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; line-height: 1.15; white-space: nowrap; }
 .sl-s { display: inline-block; text-align: center; min-width: 18px; padding: 1px 3px; border-radius: 5px; font-weight: 700; }

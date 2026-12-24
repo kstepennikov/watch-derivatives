@@ -397,7 +397,7 @@
       } catch (e) { const ec = card('касательная', e.message, { cls: 'error' }); list.insertBefore(ec, list.firstChild.nextSibling); }
     }
   }
-  let tanRes = null, impRes = null, parRes = null;
+  let tanRes = null, impRes = null, parRes = null, pgRes = null;
   function tanLine(st, cap) { const s0 = st.find(s => s.cap.startsWith(cap)); if (!s0) return '—'; const h = Array.isArray(s0.h) ? s0.h[s0.h.length - 1] : s0.h; return h; }
   /* ---------- неявная функция ---------- */
   function goImp(L) {
@@ -511,6 +511,98 @@
     });
     return h + '</svg>';
   }
+  /* ---------- график параметрической кривой ---------- */
+  function paramSVG(r) {
+    const W = 168, segs = [];
+    // точки кривой: на бесконечных промежутках t растягиваем, чтобы дойти до края рисунка
+    r.rows.forEach(q => {
+      const N = Math.max(60, Math.min(260, Math.round(1100 / r.rows.length))), fa = isFinite(q.a), fb = isFinite(q.b), p = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N; let t;
+        if (fa && fb) { const s = (1 - Math.cos(Math.PI * u)) / 2, w = r.unbounded ? s * s * (3 - 2 * s) : s; t = q.a + (q.b - q.a) * w; }
+        else if (fa) t = q.a + 3 * u * u / Math.max(1e-9, (1 - u) * (1 - u));
+        else if (fb) t = q.b - 3 * (1 - u) * (1 - u) / Math.max(1e-9, u * u);
+        else t = Math.tan((u - 0.5) * Math.PI * 0.9999);
+        const x = r.X(t), y = r.Y(t);
+        if (isFinite(x) && isFinite(y)) p.push([x, y]);
+      }
+      segs.push({ p, q });
+    });
+    // рамка
+    let bx = [], by = [];
+    const put = (x, y) => r.maps.forEach(m => { bx.push(m.sx * x); by.push(m.sy * y); });
+    r.pts.concat(r.open).forEach(p => put(p.x, p.y)); if (r.t0) { bx.push(r.t0.x); by.push(r.t0.y); }
+    if (!r.unbounded) segs.forEach(s => s.p.forEach(p => put(p[0], p[1])));
+    else { bx.push(0); by.push(0); r.AS.forEach(a => { if (a.x !== undefined) bx.push(a.x); else if (a.k === 0) by.push(a.b); }); }
+    let xa = Math.min(...bx), xb = Math.max(...bx), ya = Math.min(...by), yb = Math.max(...by);
+    if (!r.unbounded) { if (xa > 0 && xa < (xb - xa)) xa = 0; if (xb < 0 && -xb < (xb - xa)) xb = 0; if (ya > 0 && ya < (yb - ya)) ya = 0; if (yb < 0 && -yb < (yb - ya)) yb = 0; }
+    const big = Math.max(xb - xa, yb - ya, 1e-6);
+    const grow = (a, b, f) => { const d = Math.max(b - a, big * 0.25); const c = (a + b) / 2, h = Math.max(b - a, d) / 2 + d * f; return [c - h, c + h]; };
+    [xa, xb] = grow(xa, xb, r.unbounded ? 0.3 : 0.13); [ya, yb] = grow(ya, yb, r.unbounded ? 0.3 : 0.16);
+    let sx = W / (xb - xa), sy = 132 / (yb - ya), H = 132; const eq = Math.max(sx, sy) / Math.min(sx, sy) < (r.unbounded ? 2 : 3);
+    if (eq) {
+      const s = Math.min(W / (xb - xa), 150 / (yb - ya)); sx = sy = s;
+      H = Math.max(76, Math.min(150, (yb - ya) * s));
+      const cx = (xa + xb) / 2, cy = (ya + yb) / 2; xa = cx - W / s / 2; xb = cx + W / s / 2; ya = cy - H / s / 2; yb = cy + H / s / 2;
+    }
+    const PX = x => (x - xa) * sx, PY = y => (yb - y) * sy, f1 = v => v.toFixed(1);
+    let h = '<svg class="gr pg" viewBox="0 0 ' + W + ' ' + Math.round(H) + '" width="100%">';
+    // оси с делениями
+    const step = s => { const d = 26 / s, p = Math.pow(10, Math.floor(Math.log10(d))); return [1, 2, 5, 10].map(k => k * p).find(v => v >= d); };
+    const lab = v => String(+v.toPrecision(6)).replace('.', ',').replace('-', '−');
+    const dots = r.pts.map(p => ({ X: PX(p.x), Y: PY(p.y), n: p.n })), free = (X, Y) => dots.every(z => Math.abs(z.X - X) > 9 || Math.abs(z.Y - Y) > 9);
+    const tick = (X, Y, a, v) => free(X + (a === 'end' ? -5 : a === 'start' ? 5 : 0), Y - 2.5) ? '<text x="' + f1(X) + '" y="' + f1(Y) + '" class="tk" text-anchor="' + a + '">' + lab(v) + '</text>' : '';
+    const ox = PX(0), oy = PY(0), inX = ox > 0 && ox < W, inY = oy > 0 && oy < H;
+    if (inY) { h += '<line x1="0" y1="' + f1(oy) + '" x2="' + W + '" y2="' + f1(oy) + '" class="ax"/>'; const s = step(sx); for (let k = Math.ceil(xa / s); k * s <= xb; k++) if (k) { const X = PX(k * s); if (X < 8 || X > W - 8) continue; h += '<line x1="' + f1(X) + '" y1="' + f1(oy - 2) + '" x2="' + f1(X) + '" y2="' + f1(oy + 2) + '" class="ax"/>' + tick(X, oy > H - 11 ? oy - 4 : oy + 9, 'middle', k * s); } }
+    if (inX) { h += '<line x1="' + f1(ox) + '" y1="0" x2="' + f1(ox) + '" y2="' + H + '" class="ax"/>'; const s = step(sy); for (let k = Math.ceil(ya / s); k * s <= yb; k++) if (k) { const Y = PY(k * s); if (Y < 7 || Y > H - 5) continue; h += '<line x1="' + f1(ox - 2) + '" y1="' + f1(Y) + '" x2="' + f1(ox + 2) + '" y2="' + f1(Y) + '" class="ax"/>' + tick(ox < 16 ? ox + 4 : ox - 4, Y + 2.6, ox < 16 ? 'start' : 'end', k * s); } }
+    r.AS.forEach(a => {
+      if (a.x !== undefined) h += '<line x1="' + f1(PX(a.x)) + '" y1="0" x2="' + f1(PX(a.x)) + '" y2="' + H + '" class="as"/>';
+      else h += '<line x1="0" y1="' + f1(PY(a.k * xa + a.b)) + '" x2="' + W + '" y2="' + f1(PY(a.k * xb + a.b)) + '" class="as"/>';
+    });
+    // кривая
+    const path = (p, m) => {
+      let d = '', pen = false, last = null; const cl = v => Math.max(-300, Math.min(500, v));
+      p.forEach(([x, y]) => {
+        const X = PX(m.sx * x), Y = PY(m.sy * y), out = X < -60 || X > W + 60 || Y < -60 || Y > H + 60;
+        if (out && (!last || last.out)) { last = { X, Y, out }; pen = false; return; }
+        if (!pen && last) d += 'M' + f1(cl(last.X)) + ' ' + f1(cl(last.Y)) + ' L'; else d += pen ? 'L' : 'M';
+        d += f1(cl(X)) + ' ' + f1(cl(Y)) + ' '; pen = !out; last = { X, Y, out };
+      });
+      return d;
+    };
+    r.maps.slice(1).forEach(m => segs.forEach(s => { h += '<path d="' + path(s.p, m) + '" class="cv dim"/>'; }));
+    segs.forEach(s => { h += '<path d="' + path(s.p, r.maps[0]) + '" class="cv"/>'; });
+    // стрелки: направление роста t
+    const all = []; r.maps.forEach(m => segs.forEach(s => s.p.forEach(p => { const X = PX(m.sx * p[0]), Y = PY(m.sy * p[1]); if (X > -5 && X < W + 5 && Y > -5 && Y < H + 5) all.push([X, Y]); })));
+    const taken = [];
+    if (segs.length < 13) segs.forEach(s => {
+      const v = s.p.map(p => [PX(p[0]), PY(p[1])]).filter(p => p[0] > 3 && p[0] < W - 3 && p[1] > 3 && p[1] < H - 3); if (v.length < 4) return;
+      let L = 0; const ac = [0]; for (let i = 1; i < v.length; i++) { L += Math.hypot(v[i][0] - v[i - 1][0], v[i][1] - v[i - 1][1]); ac.push(L); } if (L < 14) return;
+      let best = null;
+      for (const q of [0.5, 0.4, 0.6, 0.3, 0.7]) { const i = Math.max(1, ac.findIndex(a => a >= L * q)), d = Math.min(...dots.map(z => Math.hypot(z.X - v[i][0], z.Y - v[i][1])), 99); if (!best || d > best.d + 3) best = { i, d }; if (d > 9) break; }
+      const i = best.i, [X, Y] = v[i], an = Math.atan2(v[Math.min(i + 1, v.length - 1)][1] - v[i - 1][1], v[Math.min(i + 1, v.length - 1)][0] - v[i - 1][0]) * 180 / Math.PI;
+      taken.push([X, Y]); h += '<path d="M-3.6 -3.6 L4.2 0 L-3.6 3.6 Z" transform="translate(' + f1(X) + ' ' + f1(Y) + ') rotate(' + an.toFixed(0) + ')" class="ar"/>';
+    });
+    if (r.t0 && isFinite(r.t0.x) && isFinite(r.t0.y)) {
+      const X = PX(r.t0.x), Y = PY(r.t0.y), a = r.t0.k === null ? [0, 1] : [sx, -r.t0.k * sy], l = Math.hypot(a[0], a[1]), z = 34 / l;
+      h += '<line x1="' + f1(X - a[0] * z) + '" y1="' + f1(Y - a[1] * z) + '" x2="' + f1(X + a[0] * z) + '" y2="' + f1(Y + a[1] * z) + '" class="tn"/><circle cx="' + f1(X) + '" cy="' + f1(Y) + '" r="3" class="pe"/>';
+    }
+    r.open.forEach(p => { h += '<circle cx="' + f1(PX(p.x)) + '" cy="' + f1(PY(p.y)) + '" r="2.4" class="op"/>'; });
+    // точки с номерами: номер ставим туда, где свободнее
+    dots.forEach(p => {
+      if (p.X < 0 || p.X > W || p.Y < 0 || p.Y > H) return;
+      h += '<circle cx="' + f1(p.X) + '" cy="' + f1(p.Y) + '" r="2.3" class="pz"/>';
+      let b = null;
+      for (let k = 0; k < 12; k++) {
+        const X = p.X + 9 * Math.cos(k * Math.PI / 6), Y = p.Y + 9 * Math.sin(k * Math.PI / 6); if (X < 5 || X > W - 5 || Y < 6 || Y > H - 6) continue;
+        let d = 14; all.forEach(q => { d = Math.min(d, Math.hypot(q[0] - X, q[1] - Y)); }); taken.concat(dots.map(z => [z.X, z.Y])).forEach(q => { d = Math.min(d, Math.hypot(q[0] - X, q[1] - Y) - 2); });
+        if (inY) d = Math.min(d, Math.abs(Y - oy) + 1.5); if (inX) d = Math.min(d, Math.abs(X - ox) + 1.5);
+        if (!b || d > b.d + 0.2) b = { X, Y, d };
+      }
+      if (b && b.d > 1.5) { taken.push([b.X, b.Y]); h += '<text x="' + f1(b.X) + '" y="' + f1(b.Y + 3.2) + '" class="nm" text-anchor="middle">' + p.n + '</text>'; }
+    });
+    return h + '</svg>' + (eq ? '' : '<div class="note hint">масштаб по осям разный</div>');
+  }
   /* ---------- параметрическая функция ---------- */
   function goPar(xt) {
     let yt, t0 = null;
@@ -522,6 +614,13 @@
     const T = h => h.replace(/<i>x<\/i>/g, '<i>t</i>');
     fx.innerHTML = '<i>x</i> = ' + T(shownExpr(fields.f)) + ', <i>y</i> = ' + T(shownExpr(fields.g));
     show(resultView); buzz([12, 30, 12]);
+    pgRes = null;
+    try {
+      pgRes = CAS.paramStudy(xt, yt);
+      if (t0) { const v = CAS.evalNode(t0, 0); pgRes.t0 = { x: pgRes.X(v), y: pgRes.Y(v), k: r.k ? CAS.evalNode(r.k, 0) : null }; }
+      pgRes.svg = paramSVG(pgRes);
+    } catch (e) { pgRes = null; }
+    if (pgRes) { const g = card('график', pgRes.svg, { k: 'pg', tap: true, color: COLORS[4] }); g.querySelector('.val').classList.remove('big', 'huge'); g.classList.add('graph'); }
     card('<i>y</i>′<sub><i>x</i></sub> =', T(CAS.toHTML(r.yp)), { k: 'par', tap: true, color: COLORS[0] });
     card('<i>y</i>″<sub><i>xx</i></sub> =', T(CAS.toHTML(r.ypp)), { k: 'par', tap: true, color: COLORS[1], delay: 0.08 });
     if (t0) {
@@ -555,7 +654,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=32');
+      wk = new Worker('worker.js?v=33');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -656,7 +755,11 @@
   const expl = (h, cls) => '<div class="fx-line expl' + cls + (KEEP.test(h.replace(/<[^>]+>/g, '').trim()) ? ' keep' : '') + '">' + h + '</div>';
   function openSteps(k) {
     let title, html;
-    if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv' || k === 'ser') {
+    if (k === 'pg') {
+      if (!pgRes) return;
+      title = 'Как строим'; stitle.style.color = COLORS[4];
+      html = given(fx.innerHTML) + '<div class="invs">' + stepBoxes(pgRes.steps.map(s => Object.assign({}, s, { h: s.h.map(q => q === '%G%' ? pgRes.svg : q) })), true) + '</div>';
+    } else if (k === 'imp' || k === 'par' || k === 'tan' || k === 'apx' || k === 'inv' || k === 'ser') {
       const r = k === 'imp' ? impRes : k === 'par' ? parRes : k === 'apx' ? apxRes : k === 'inv' ? invRes : k === 'ser' ? serRes : tanRes;
       if (!r) return;
       title = ({ imp: 'Неявная', par: 'Параметрическая', apx: 'Приближённо', tan: 'Касательная', inv: 'Исследование', ser: 'o-малое' })[k] + ' — решение'; stitle.style.color = COLORS[0];
