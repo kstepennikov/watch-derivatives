@@ -367,6 +367,7 @@
     list.appendChild(b);
   }
   list.addEventListener('click', e => {
+    const nb = e.target.closest('.nctl button'); if (nb) { rydStart(+nb.dataset.n); return; }
     const c = e.target.closest('.card');
     if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); if (c.dataset.k === 'ry+') rydMore(); else openSteps(c.dataset.k); return; }
     const m = e.target.closest('.more');
@@ -667,7 +668,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=36');
+      wk = new Worker('worker.js?v=37');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -788,14 +789,20 @@
   }
   /* ---------- ряды ---------- */
   function goRyd(f) {
-    let s = 1; if (fields.s) { try { s = CAS.evalNode(parseField(fields.s), 0); if (!Number.isInteger(s) || s < 0 || s > 50) throw new Error('Начало — целое от 0 до 50'); } catch (x) { setField('s'); shake(x.message); return; } }
+    const hasN = letterAt(fields.f, 'n').size > 0, onlyX = !hasN && letterAt(fields.f, 'x').size > 0;
+    let s = 1; if (fields.s && !onlyX) { try { s = CAS.evalNode(parseField(fields.s), 0); if (!Number.isInteger(s) || s < 0 || s > 1000) throw new Error('Начало — целое от 0 до 1000'); } catch (x) { setField('s'); shake(x.message); return; } }
     let d = 0.01; if (fields.tl) { try { d = CAS.evalNode(parseField(fields.tl), 0); if (!(d > 0 && d < 1)) throw new Error('Точность — число от 0 до 1'); } catch (x) { setField('tl'); shake(x.message); return; } }
-    let r; try { r = CAS.LIM.series(f, s, d); } catch (x) { if (DBGQ) console.log(x); shake(x.message.length > 48 || !/[а-я]/i.test(x.message) ? 'Не удалось' : x.message); return; }
-    rydRes = r; const xs = letterAt(fields.f, 'n').size || !/x/.test(fields.f) ? shownExpr(fields.f) : shownExpr(fields.f).replace(/<i>x<\/i>/g, '<i>n</i>');
-    fx.innerHTML = '∑<sub><i>n</i>=' + r.n0 + '</sub><sup>∞</sup> ' + xs; show(resultView); buzz([12, 30, 12]);
+    let r; try { r = onlyX ? CAS.LIM.expand(f) : CAS.LIM.series(f, s, d); } catch (x) { if (DBGQ) console.log(x); shake(x.message.length > 52 || !/[а-я]/i.test(x.message) ? 'Не удалось' : x.message); return; }
+    rydRes = r;
+    fx.innerHTML = r.exp ? '<i>f</i>(<i>x</i>) = ' + shownExpr(fields.f) : '∑<sub><i>n</i>=' + r.n0 + '</sub><sup>∞</sup> ' + shownExpr(fields.f); show(resultView); buzz([12, 30, 12]);
+    if (!r.exp) { const c = document.createElement('div'); c.className = 'nctl'; c.innerHTML = '<span>начать с <i>n</i> =</span><button type="button" data-n="-1" aria-label="меньше">−</button><b>' + r.n0 + '</b><button type="button" data-n="1" aria-label="больше">+</button>'; list.appendChild(c); if (r.n0 !== s) { const w = document.createElement('div'); w.className = 'pick'; w.innerHTML = 'при меньших <i>n</i> общий член не определён'; list.appendChild(w); } }
     const pick = document.createElement('div'); pick.className = 'pick'; pick.textContent = 'Что показать с решением?'; list.appendChild(pick);
     r.items.filter(i => i.group === 'what').forEach((i, n) => rydCard(i, n * 0.04));
-    if (r.tests && r.tests !== null && !r.power && r.type !== 'osc' && CAS.hasX(CAS.simplify(f))) card('по выбранному признаку', 'Даламбер, Коши, сравнение…', { k: 'ry+', tap: true, delay: 0.24, color: COLORS[3], cls: 'rmore pts' }).querySelector('.go').textContent = 'открыть ›';
+    if (r.tests && !r.power && r.type !== 'osc' && CAS.hasX(CAS.simplify(f))) card('по выбранному признаку', 'Даламбер, Коши, сравнение…', { k: 'ry+', tap: true, delay: 0.24, color: COLORS[3], cls: 'rmore pts' }).querySelector('.go').textContent = 'открыть ›';
+  }
+  function rydStart(d) {                      // − и + у начального номера
+    const v = (rydRes ? rydRes.n0 : 1) + d; if (v < 0 || v > 1000) { buzz([20, 30, 20]); return; }
+    fields.s = String(v); if (active === 's') expr = fields.s; go();
   }
   const DBGQ = /[?&]dbg/.test(location.search), KCOL = { yes: '#30d158', no: '#ff453a', cond: '#ffd60a', val: '#0a84ff', na: '#8e8e93' };
   function rydCard(i, dl) { return card(i.name, i.short, { k: 'ry:' + i.id, tap: true, delay: dl, color: KCOL[i.kind], cls: 'rc ' + i.kind }); }
