@@ -43,7 +43,7 @@
     seq: { badge: '<i>N</i>(ε)', name: 'N(ε)' },
     ryd: { badge: '∑', name: 'Ряды' }
   };
-  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's', 'tl'] };
   const CHIPM = {
     der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
     imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
@@ -51,7 +51,7 @@
     apx: { f: 'число', dl: 'Δ' },
     ser: { f: '<i>f</i>', n: 'до <i>x</i><sup>n</sup>, n', x0: '<i>x</i><sub>0</sub>' },
     seq: { f: '<i>a<sub>n</sub></i>', e: 'ε' },
-    ryd: { f: '<i>a<sub>n</sub></i>', s: 'с <i>n</i>' }
+    ryd: { f: '<i>a<sub>n</sub></i>', s: 'с <i>n</i>', tl: '±' }
   };
   const PHM = {
     der: { p: 'x₀ — для касательной' },
@@ -59,13 +59,13 @@
     par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' },
     apx: { f: 'число: ⁴√1.24, sin(0.3)…', dl: 'Δ, например 0.001' },
     seq: { f: 'aₙ, например n÷(n+1)', e: 'ε — по желанию' },
-    ryd: { f: 'aₙ, например 1÷n!', s: 'начало: 1' }
+    ryd: { f: 'aₙ, например 1÷n!', s: 'начало: 1', tl: 'точность: 0.01' }
   };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001', e: '', s: '1' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001', e: '', s: '1', tl: '0.01' };
   const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, 0+, ∞, −∞, π', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
-  function setField(k) { fields[active] = expr; active = k; expr = fields[k]; showExpr(); }
+  function setField(k) { fields[active] = expr; active = k; expr = fields[k]; if (mode === 'ryd') renderKeys(); showExpr(); }
   function renderChips() {
     chips.hidden = !FIELDS[mode];
     if (chips.hidden) return;
@@ -201,7 +201,7 @@
     let keys = PAGES[page].flat();
     if (mode === 'imp') keys = keys.map(k => k === '.' ? 'y' : k);
     if (mode === 'par') keys = keys.map(k => k === 'x' ? 't' : k);
-    if (mode === 'seq' || mode === 'ryd') keys = keys.map(k => k === 'x' ? 'n' : k === '.' && mode === 'ryd' ? '!' : k);
+    if (mode === 'seq' || mode === 'ryd') keys = keys.map(k => k === 'x' ? 'n' : mode === 'ryd' && active === 'f' ? (k === '.' ? '!' : k === '∞' ? 'x' : k) : k);
     keyMode = top();
     if (keyMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя / дроби
     keys.forEach(k => {
@@ -314,11 +314,11 @@
     if (n === 0) return '<i>f</i>(' + arg + ')';
     return n <= 4 ? '<i>f</i>' + PRIMES[n - 1] + '(' + arg + ')' : '<i>f</i><sup>(' + n + ')</sup>(' + arg + ')';
   }
-  const toParseM = s => { const p = toParse(s), v = VAR_L[mode]; if (!v) return p; const at = letterAt(p, v); return [...p].map((c, i) => at.has(i) ? 'x' : c).join(''); };
+  const toParseM = s => { const p = toParse(s), v = VAR_L[mode]; if (!v) return p; const at = letterAt(p, v), ax = mode === 'ryd' && at.size ? letterAt(p, 'x') : new Set(); return [...p].map((c, i) => at.has(i) ? 'x' : ax.has(i) ? 'y' : c).join(''); };   // в рядах x рядом с n — степенной ряд
   function parseField(s, allowX) {
     const node = CAS.parse(toParseM(s));
     if (!allowX && CAS.hasX(node)) throw new Error('Здесь не должно быть ' + (VAR_L[mode] || 'x'));
-    if (mode !== 'imp' && CAS.hasY(node)) throw new Error('y — в режиме «Неявная»');
+    if (mode !== 'imp' && !(mode === 'ryd' && allowX) && CAS.hasY(node)) throw new Error('y — в режиме «Неявная»');
     if (!allowX && CAS.hasY(node)) throw new Error('Здесь не должно быть y');
     return node;
   }
@@ -368,7 +368,7 @@
   }
   list.addEventListener('click', e => {
     const c = e.target.closest('.card');
-    if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); openSteps(c.dataset.k); return; }
+    if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); if (c.dataset.k === 'ry+') rydMore(); else openSteps(c.dataset.k); return; }
     const m = e.target.closest('.more');
     if (!m || m.disabled) return;
     buzz(10); const nc = addCard(0); moreBtn(); nc.scrollIntoView({ block: 'nearest' });
@@ -667,7 +667,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=35');
+      wk = new Worker('worker.js?v=36');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -789,15 +789,23 @@
   /* ---------- ряды ---------- */
   function goRyd(f) {
     let s = 1; if (fields.s) { try { s = CAS.evalNode(parseField(fields.s), 0); if (!Number.isInteger(s) || s < 0 || s > 50) throw new Error('Начало — целое от 0 до 50'); } catch (x) { setField('s'); shake(x.message); return; } }
-    let r; try { r = CAS.LIM.series(f, s); } catch (x) { shake(x.message.length > 44 ? 'Не удалось' : x.message); return; }
-    rydRes = r; fx.innerHTML = '∑<sub><i>n</i>=' + (r.n0 === undefined ? s : r.n0) + '</sub><sup>∞</sup> ' + shownExpr(fields.f); show(resultView); buzz([12, 30, 12]);
-    card('ряд', r.verdict, { k: 'ry', tap: true, color: r.kind === 'div' ? COLORS[4] : COLORS[1] });
-    card('как решаем', r.tags.map((t, i) => (r.tags.length > 1 ? (i + 1) + ') ' : '') + t).join('<br>'), { k: 'ry', tap: true, delay: 0.08, color: COLORS[0], cls: 'pts' });
-    if (r.sumH) card('сумма =', r.sumH, { k: 'ry', tap: true, delay: 0.12, color: COLORS[2] });
+    let d = 0.01; if (fields.tl) { try { d = CAS.evalNode(parseField(fields.tl), 0); if (!(d > 0 && d < 1)) throw new Error('Точность — число от 0 до 1'); } catch (x) { setField('tl'); shake(x.message); return; } }
+    let r; try { r = CAS.LIM.series(f, s, d); } catch (x) { if (DBGQ) console.log(x); shake(x.message.length > 48 || !/[а-я]/i.test(x.message) ? 'Не удалось' : x.message); return; }
+    rydRes = r; const xs = letterAt(fields.f, 'n').size || !/x/.test(fields.f) ? shownExpr(fields.f) : shownExpr(fields.f).replace(/<i>x<\/i>/g, '<i>n</i>');
+    fx.innerHTML = '∑<sub><i>n</i>=' + r.n0 + '</sub><sup>∞</sup> ' + xs; show(resultView); buzz([12, 30, 12]);
+    const pick = document.createElement('div'); pick.className = 'pick'; pick.textContent = 'Что показать с решением?'; list.appendChild(pick);
+    r.items.filter(i => i.group === 'what').forEach((i, n) => rydCard(i, n * 0.04));
+    if (r.tests && r.tests !== null && !r.power && r.type !== 'osc' && CAS.hasX(CAS.simplify(f))) card('по выбранному признаку', 'Даламбер, Коши, сравнение…', { k: 'ry+', tap: true, delay: 0.24, color: COLORS[3], cls: 'rmore pts' }).querySelector('.go').textContent = 'открыть ›';
+  }
+  const DBGQ = /[?&]dbg/.test(location.search), KCOL = { yes: '#30d158', no: '#ff453a', cond: '#ffd60a', val: '#0a84ff', na: '#8e8e93' };
+  function rydCard(i, dl) { return card(i.name, i.short, { k: 'ry:' + i.id, tap: true, delay: dl, color: KCOL[i.kind], cls: 'rc ' + i.kind }); }
+  function rydMore() {                        // признаки считаем только по нажатию
+    const b = list.querySelector('[data-k="ry+"]'); if (!b) return; b.querySelector('.go').textContent = '…';
+    setTimeout(() => { const t = rydRes.tests(); b.remove(); const pick = document.createElement('div'); pick.className = 'pick'; pick.textContent = 'Каким признаком решать?'; list.appendChild(pick); t.forEach((i, n) => rydCard(i, n * 0.04)); if (!t.length) pick.textContent = 'Другие признаки здесь не подходят'; }, 30);
   }
   function stepBoxes(list, raw) {
     return list.map(s => '<div class="step' + (s.ans ? ' final' : '') + '"><div class="cap">' + s.cap + '</div>' +
-      (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => raw || i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => raw || i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => '<div class="fx-line">' + h + '</div>').join('') +
+      (Array.isArray(s.h) ? s.h : [s.h]).filter((h, i, a) => raw || i === 0 || h.replace(/^.*? = /, '') !== a[i - 1].replace(/^.*? = /, '') || h !== a[i - 1]).filter((h, i, a) => raw || i === 0 || h.replace(/^(=|.*? =) /, '') !== a[i - 1].replace(/^.*? = /, '')).map(h => /^<span class="th">/.test(h) ? '<div class="thm">' + h + '</div>' : '<div class="fx-line">' + h + '</div>').join('') +
       (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
@@ -823,10 +831,14 @@
       if (!limRes) return;
       title = 'Предел — решение'; stitle.style.color = COLORS[3];
       html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(limRes.steps, true) + '</div>';
-    } else if (k === 'sq' || k === 'ry') {
-      const r = k === 'sq' ? seqRes : rydRes; if (!r) return;
-      title = k === 'sq' ? '<i>N</i>(' + (r.isM ? 'M' : 'ε') + ') — решение' : 'Ряд — решение'; stitle.style.color = k === 'sq' ? COLORS[3] : COLORS[1];
-      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(r.steps.concat(k === 'sq' && r.svg ? [{ cap: 'Рисунок', h: [r.svg] }] : []), true) + '</div>';
+    } else if (String(k).startsWith('ry:')) {
+      const i = rydRes && rydRes.items.find(z => z.id === k.slice(3)); if (!i) return;
+      title = '<span class="rt">' + i.name + '</span>'; stitle.style.color = KCOL[i.kind];
+      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(i.steps, true) + '</div>';
+    } else if (k === 'sq') {
+      const r = seqRes; if (!r) return;
+      title = '<i>N</i>(' + (r.isM ? 'M' : 'ε') + ') — решение'; stitle.style.color = COLORS[3];
+      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(r.steps.concat(r.svg ? [{ cap: 'Рисунок', h: [r.svg] }] : []), true) + '</div>';
     } else if (k === 'limo') {
       if (!limOld) return;
       title = 'Через <i>o</i>-малое'; stitle.style.color = COLORS[3];
@@ -883,11 +895,11 @@
   /* ---------- старт ---------- */
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
-  const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|x)/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
+  const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|[xn](?![a-z]))/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
   const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser', seq: 'seq', ryd: 'ryd' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's', 'tl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }

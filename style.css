@@ -330,3 +330,11 @@ svg.pl { left: .06em; } svg.pp { right: .06em; }
 .mbtn:nth-of-type(10) { animation-delay: .45s; } .mbtn:nth-of-type(11) { animation-delay: .5s; }
 svg.gr .bd { fill: #30d158; opacity: .16; } svg.gr .pn { fill: #ff9f0a; } svg.gr .of { fill: #ff9f0a; opacity: .7; }
 .sg { font-size: 1.15em; }
+/* ---- v36: ряды — задача на выбор, формулировки теорем ---- */
+.pick { color: #8e8e93; font-size: 11px; margin: 2px 4px 5px; }
+.thm { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; font-size: 11.5px; line-height: 1.38; color: #d6d6db; border-left: 2px solid #ffd60a; padding: 2px 0 3px 7px; margin: 3px 0 5px; }
+.thm b { color: #ffd60a; font-weight: 600; } .thm i { font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+.thm sup, .thm sub { font-size: .72em; line-height: 0; }
+.step .thm + .fx-line { border-top: 0; }
+.card.rc .val { font-size: 15px; } .card.rc.na .val, .card.rmore .val { color: #8e8e93; font-size: 13px; }
+#stitle .rt { display: inline-block; font: 600 12px/1.15 -apple-system, system-ui, sans-serif; white-space: normal; text-align: right; }
