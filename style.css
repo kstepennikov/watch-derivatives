@@ -356,3 +356,10 @@ svg.gr .ry { stroke: #7c7c82; stroke-width: .7; stroke-dasharray: 2 2.6; }
 .nctl.seg button.on { background: #ff375f; color: #fff; }
 .pn1 { color: #8e8e93; font-size: 12px; }
 .loadfail { position: fixed; z-index: 99; top: 8px; left: 6px; right: 6px; width: auto; padding: 10px 8px; border: 0; border-radius: 14px; background: #5c1a1a; color: #fff; font: 500 13px/1.4 -apple-system, system-ui, sans-serif; }
+
+/* ---- v41: эскизы ---- */
+.mbtn:nth-of-type(13) { animation-delay: .6s; }
+svg.gr .cv.c1 { stroke: #0a84ff; } svg.gr .cv.c2 { stroke: #30d158; } svg.gr .cv.un { stroke-width: 1; opacity: .75; stroke-dasharray: 2.4 2; }
+.invs .g1, .lbl .g1, .g1 { color: #409cff !important; font-weight: inherit; } .invs .g2, .lbl .g2, .g2 { color: #30d158 !important; font-weight: inherit; }
+.card.gl .lbl { text-transform: none; }
+.ptab.sk { font-size: 10.8px; } .ptab.sk td:last-child { font-size: 1em; font-weight: 600; }
