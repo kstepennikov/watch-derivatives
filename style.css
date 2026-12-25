@@ -355,3 +355,4 @@ svg.gr .ry { stroke: #7c7c82; stroke-width: .7; stroke-dasharray: 2 2.6; }
 .nctl.seg button { flex: 1 1 auto; width: auto; height: 28px; padding: 0 7px; font: 500 11px/1 -apple-system, system-ui, sans-serif; color: #d6d6db; background: #2c2c2e; }
 .nctl.seg button.on { background: #ff375f; color: #fff; }
 .pn1 { color: #8e8e93; font-size: 12px; }
+.loadfail { position: fixed; z-index: 99; top: 8px; left: 6px; right: 6px; width: auto; padding: 10px 8px; border: 0; border-radius: 14px; background: #5c1a1a; color: #fff; font: 500 13px/1.4 -apple-system, system-ui, sans-serif; }

@@ -12,7 +12,10 @@
 <title>Калькулятор: производные, интегралы, Тейлор, пределы</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=40">
+<link rel="preload" as="script" href="cas.js?v=40">
+<link rel="preload" as="script" href="mathfit.js?v=40">
+<link rel="preload" as="script" href="app.js?v=40">
 </head>
 <body>
 <div id="device">
@@ -33,7 +36,7 @@
       <button class="mbtn" data-mode="seq" style="--c:#bf5af2"><span class="mi lim"><span><i>N</i>(ε)</span></span><span class="mt">Номер N(ε)</span></button>
       <button class="mbtn" data-mode="ryd" style="--c:#30d158"><span class="mi">∑</span><span class="mt">Ряды</span></button>
       <button class="mbtn" data-mode="pol" style="--c:#ff375f"><span class="mi lim"><span><i>r</i>(<i>φ</i>)</span></span><span class="mt">Полярные координаты</span></button>
-      <div id="ver">v39</div>
+      <div id="ver">v40</div>
     </section>
 
     <!-- Экран ввода -->
@@ -64,8 +67,24 @@
 
   </div>
 </div>
-<script src="cas.js?v=39"></script>
-<script src="mathfit.js?v=39"></script>
-<script src="app.js?v=39"></script>
+<script>
+/* загрузка с повтором: если файл не догрузился или пришёл старый, пробуем ещё раз, а не падаем с «Can't find variable: CAS» */
+(function () {
+  var F = ['cas.js?v=40', 'mathfit.js?v=40', 'app.js?v=40'], n = 0;
+  function ok(i) { return i === 0 ? !!(window.CAS && CAS.LIM && CAS.LIM.polar) : true; }
+  function next(i) {
+    if (i >= F.length) return;
+    var s = document.createElement('script'), done = false; s.src = F[i] + (n ? '&r=' + Date.now() : '');
+    function end(good) { if (done) return; done = true; if (good && ok(i)) { n = 0; next(i + 1); } else if (++n < 5) setTimeout(function () { next(i); }, 500 * n); else fail(i); }
+    s.onload = function () { end(true); }; s.onerror = function () { end(false); };
+    document.body.appendChild(s);
+  }
+  function fail(i) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'loadfail'; b.innerHTML = 'Не загрузилось: проверь интернет<br><b>Повторить</b>';
+    b.onclick = function () { b.remove(); n = 1; next(i); }; document.body.insertBefore(b, document.body.firstChild);
+  }
+  next(0);
+})();
+</script>
 </body>
 </html>
