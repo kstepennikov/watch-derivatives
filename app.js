@@ -479,13 +479,13 @@
     show(resultView); buzz([12, 30, 12]);
     const g = card('график', graphSVG(r), { k: 'inv', tap: true, color: COLORS[0] });
     g.querySelector('.val').classList.remove('big', 'huge'); g.classList.add('graph');
-    const y = '<i>y</i>', x = '<i>x</i>';
+    const y = '<i>y</i>', x = '<i>x</i>', m = r.more || {};
     card('<i>D</i>(<i>y</i>)', r.DH + (r.parity !== 'none' ? '<div class="note">' + (r.parity === 'even' ? 'чётная' : 'нечётная') + '</div>' : ''), { k: 'inv', tap: true, color: COLORS[2], delay: 0.06, cls: 'pts' });
-    if (r.zeros.length) card('нули', r.zeros.map(z => x + ' = ' + z.h.replace(/^≈ /, '≈')).join(', '), { k: 'inv', tap: true, color: '#8e8e93', delay: 0.08 });
+    if (r.zeros.length) card('нули', r.zeros.map(z => x + ' = ' + z.h.replace(/^≈ /, '≈')).join(', ') + (m.z ? ', …' : ''), { k: 'inv', tap: true, color: '#8e8e93', delay: 0.08 });
     const as = r.VA.map(a => x + ' = ' + a.h).concat(r.OBL.map(o => o.h + (o.sides.length === 2 ? '' : ' <span class="note">(' + x + '→' + (o.sides[0] > 0 ? '+∞' : '−∞') + ')</span>')));
-    card('асимптоты', as.length ? as.join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[3], cls: 'pts', delay: 0.1 });
-    card('экстремумы', r.ext.length ? r.ext.map(e => (e.isMax ? 'max ' : 'min ') + e.h).join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[4], cls: 'pts', delay: 0.12 });
-    card('перегибы', r.infl.length ? r.infl.map(e => e.h).join('<br>') : 'нет', { k: 'inv', tap: true, color: COLORS[5], cls: 'pts', delay: 0.14 });
+    card('асимптоты', as.length ? as.join('<br>') + (m.a ? '<br>…' : '') : 'нет', { k: 'inv', tap: true, color: COLORS[3], cls: 'pts', delay: 0.1 });
+    card('экстремумы', r.ext.length ? r.ext.map(e => (e.isMax ? 'max ' : 'min ') + e.h).join('<br>') + (m.e ? '<br>…' : '') : 'нет', { k: 'inv', tap: true, color: COLORS[4], cls: 'pts', delay: 0.12 });
+    card('перегибы', r.infl.length ? r.infl.map(e => e.h).join('<br>') + (m.i ? '<br>…' : '') : 'нет', { k: 'inv', tap: true, color: COLORS[5], cls: 'pts', delay: 0.14 });
     card(y + '′ и ' + y + '″', y + '′ = ' + r.d1H + '<br>' + y + '″ = ' + r.d2H, { k: 'inv', tap: true, color: COLORS[1], delay: 0.16 });
   }
   function graphSVG(r) {
@@ -754,7 +754,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=41');
+      wk = new Worker('worker.js?v=42');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
