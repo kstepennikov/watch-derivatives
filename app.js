@@ -43,7 +43,8 @@
     seq: { badge: '<i>N</i>(ε)', name: 'N(ε)' },
     ryd: { badge: '∑', name: 'Ряды' },
     pol: { badge: '<i>r</i>(<i>φ</i>)', name: 'Полярные' },
-    esk: { badge: 'эскиз', name: 'Эскизы' }
+    esk: { badge: 'эскиз', name: 'Эскизы' },
+    teo: { badge: '§', name: 'Теоремы' }
   };
   const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's', 'tl'], pol: ['f', 'pa', 'pb'], esk: ['f'] };
   const CHIPM = {
@@ -84,6 +85,7 @@
   }
   chips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { buzz(6); setField(c.dataset.f); } });
   function openMode(m) {
+    if (m === 'teo') return goTeo();
     mode = m; fields[active] = expr; active = 'f'; expr = fields.f; histPos = -1;
     $('modeBtn').innerHTML = '‹ ' + MODES[m].badge;
     page = 'main'; renderKeys();
@@ -277,7 +279,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser', '0': 'seq', '-': 'ryd', '=': 'pol', 'e': 'esk' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser', '0': 'seq', '-': 'ryd', '=': 'pol', 'e': 'esk', 't': 'teo' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -372,6 +374,7 @@
     list.appendChild(b);
   }
   list.addEventListener('click', e => {
+    const tb = e.target.closest('.thb'); if (tb) { buzz(8); thBack = []; openSteps(tb.dataset.k); return; }
     const nb = e.target.closest('.nctl button'); if (nb) { if (nb.dataset.sk !== undefined) { polSkip = nb.dataset.sk === '1'; buzz(8); go(); } else rydStart(+nb.dataset.n); return; }
     const c = e.target.closest('.card');
     if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); if (c.dataset.k === 'ry+') rydMore(); else openSteps(c.dataset.k); return; }
@@ -754,7 +757,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=42');
+      wk = new Worker('worker.js?v=43');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -902,6 +905,15 @@
       (s.note ? '<div class="cap note2">' + s.note + '</div>' : '') + '</div>').join('');
   }
 
+  /* ---------- теоремы: список, формулировка, доказательство ---------- */
+  let thBack = [], thNow = '';                 // по ссылке внутри доказательства — к другой теореме и обратно
+  function goTeo() {
+    fields[active] = expr; mode = 'teo'; thBack = []; list.scrollTop = 0; fx.innerHTML = 'Теоремы';
+    list.innerHTML = TEOR.list.map(q => '<button type="button" class="mbtn thb" data-k="th:' + q.id + '" style="--c:#ffd60a"><span class="mi lim">' + q.m + '</span><span class="mt">' + q.name + '</span></button>').join('');
+    show(resultView);
+  }
+  steps.addEventListener('click', e => { const a = e.target.closest('.tl'); if (!a) return; buzz(8); thBack.push([thNow, bare() ? scrollY : steps.scrollTop]); openSteps('th:' + a.dataset.th); });
+
   /* ---------- экран решения ---------- */
   const briefBtn = $('briefBtn'); let brief = false;
   try { brief = localStorage.getItem('brief') === '1'; } catch (e) {}
@@ -911,7 +923,11 @@
   const expl = (h, cls) => '<div class="fx-line expl' + cls + (KEEP.test(h.replace(/<[^>]+>/g, '').trim()) ? ' keep' : '') + '">' + h + '</div>';
   function openSteps(k) {
     let title, html;
-    if (k === 'pg') {
+    if (String(k).startsWith('th:')) {
+      const q = TEOR.list.find(z => z.id === k.slice(3)); if (!q) return; thNow = q.id;
+      title = '<span class="rt">' + q.t + '</span>'; stitle.style.color = '#ffd60a';
+      html = '<div class="invs lims teo">' + stepBoxes(q.main, true) + (q.proof.length > 1 ? '<div class="pick">Доказательство</div>' : '') + stepBoxes(q.proof, true) + stepBoxes(q.notes, true) + '</div>';
+    } else if (k === 'pg') {
       if (!pgRes) return;
       title = 'Как строим'; stitle.style.color = COLORS[4];
       html = given(fx.innerHTML) + '<div class="invs">' + stepBoxes(pgRes.steps.map(s => Object.assign({}, s, { h: s.h.map(q => q === '%G%' ? pgRes.svg : q) })), true) + '</div>';
@@ -984,12 +1000,13 @@
   }
   function closeSteps() {
     waiting = false;
+    if (mode === 'teo' && thBack.length) { const p = thBack.pop(); openSteps('th:' + p[0]); if (bare()) scrollTo(0, p[1]); else steps.scrollTop = p[1]; return; }
     show(resultView);
     if (bare()) scrollTo(0, listScroll); else list.scrollTop = listScroll;
   }
   $('sBack').addEventListener('click', () => { buzz(8); closeSteps(); });
 
-  function back() { show(inputView); showExpr(); }
+  function back() { if (mode === 'teo') { show(menuView); return; } show(inputView); showExpr(); }
   $('backBtn').addEventListener('click', () => { buzz(8); back(); });
 
   /* ---------- старт ---------- */
@@ -997,7 +1014,8 @@
   const P = new URLSearchParams(location.search), q = P.get('f');
   const conv = s => s.replace(/phi/g, 'φ').replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|[xnφ](?![a-z]))/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
   const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser', seq: 'seq', ryd: 'ryd', pol: 'pol', esk: 'esk', e: 'esk' }[P.get('m')];
-  if (q) {
+  if (P.get('m') === 'teo') { goTeo(); if (q && TEOR.list.some(z => z.id === q)) openSteps('th:' + q); }
+  else if (q) {
     fields.f = conv(q);
     ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's', 'tl', 'pa', 'pb'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();

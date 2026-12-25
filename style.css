@@ -363,3 +363,10 @@ svg.gr .cv.c1 { stroke: #0a84ff; } svg.gr .cv.c2 { stroke: #30d158; } svg.gr .cv
 .invs .g1, .lbl .g1, .g1 { color: #409cff !important; font-weight: inherit; } .invs .g2, .lbl .g2, .g2 { color: #30d158 !important; font-weight: inherit; }
 .card.gl .lbl { text-transform: none; }
 .ptab.sk { font-size: 10.8px; } .ptab.sk td:last-child { font-size: 1em; font-weight: 600; }
+
+/* ---- v43: теоремы ---- */
+.mbtn:nth-of-type(14) { animation-delay: .65s; }
+#list .thb { margin-bottom: 5px; min-height: 34px; } #list .thb .mi { width: 24px; height: 24px; font-size: 11px; } #list .thb .mt { min-width: 0; font-size: 11.5px; line-height: 1.15; }
+.invs .fx-line .tl { font-size: inherit; color: #409cff; border-bottom: 1px dotted #409cff; cursor: pointer; }
+.teo .pick { margin-top: 9px; }
+svg.gr .sgm { stroke: #0a84ff; stroke-width: 1.8; stroke-linecap: round; }

@@ -12,10 +12,11 @@
 <title>Калькулятор: производные, интегралы, Тейлор, пределы</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=42">
-<link rel="preload" as="script" href="cas.js?v=42">
-<link rel="preload" as="script" href="mathfit.js?v=42">
-<link rel="preload" as="script" href="app.js?v=42">
+<link rel="stylesheet" href="style.css?v=43">
+<link rel="preload" as="script" href="cas.js?v=43">
+<link rel="preload" as="script" href="mathfit.js?v=43">
+<link rel="preload" as="script" href="teor.js?v=43">
+<link rel="preload" as="script" href="app.js?v=43">
 </head>
 <body>
 <div id="device">
@@ -37,7 +38,8 @@
       <button class="mbtn" data-mode="ryd" style="--c:#30d158"><span class="mi">∑</span><span class="mt">Ряды</span></button>
       <button class="mbtn" data-mode="pol" style="--c:#ff375f"><span class="mi lim"><span><i>r</i>(<i>φ</i>)</span></span><span class="mt">Полярные координаты</span></button>
       <button class="mbtn" data-mode="esk" style="--c:#64d2ff"><span class="mi lim"><svg width="18" height="16" viewBox="0 0 18 16"><path d="M1 13 L17 4" fill="none" stroke="#000" stroke-width="1.3" stroke-dasharray="2.2 1.8"/><path d="M1 9 C5 12 7 1 10 3 S14 12 17 13" fill="none" stroke="#000" stroke-width="2"/></svg></span><span class="mt">Эскиз графика</span></button>
-      <div id="ver">v42</div>
+      <button class="mbtn" data-mode="teo" style="--c:#ffd60a"><span class="mi">§</span><span class="mt">Теоремы</span></button>
+      <div id="ver">v43</div>
     </section>
 
     <!-- Экран ввода -->
@@ -71,8 +73,8 @@
 <script>
 /* загрузка с повтором: если файл не догрузился или пришёл старый, пробуем ещё раз, а не падаем с «Can't find variable: CAS» */
 (function () {
-  var F = ['cas.js?v=42', 'mathfit.js?v=42', 'app.js?v=42'], n = 0;
-  function ok(i) { return i === 0 ? !!(window.CAS && CAS.LIM && CAS.LIM.sketch) : true; }
+  var F = ['cas.js?v=43', 'mathfit.js?v=43', 'teor.js?v=43', 'app.js?v=43'], n = 0;
+  function ok(i) { return i === 0 ? !!(window.CAS && CAS.LIM && CAS.LIM.sketch) : i === 2 ? !!window.TEOR : true; }
   function next(i) {
     if (i >= F.length) return;
     var s = document.createElement('script'), done = false; s.src = F[i] + (n ? '&r=' + Date.now() : '');
