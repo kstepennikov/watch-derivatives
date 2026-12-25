@@ -41,9 +41,10 @@
     inv: { badge: '<i>y</i>(<i>x</i>)', name: 'Исследование' },
     ser: { badge: '<i>o</i>(<i>x</i><sup>n</sup>)', name: 'o-малое' },
     seq: { badge: '<i>N</i>(ε)', name: 'N(ε)' },
-    ryd: { badge: '∑', name: 'Ряды' }
+    ryd: { badge: '∑', name: 'Ряды' },
+    pol: { badge: '<i>r</i>(<i>φ</i>)', name: 'Полярные' }
   };
-  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's', 'tl'] };
+  const FIELDS = { der: ['f', 'p'], tay: ['f', 'x0', 'n', 'x'], lim: ['f', 'd', 'a'], imp: ['f', 'g', 'px', 'py'], par: ['f', 'g', 'pt'], apx: ['f', 'dl'], ser: ['f', 'n', 'x0'], seq: ['f', 'e'], ryd: ['f', 's', 'tl'], pol: ['f', 'pa', 'pb'] };
   const CHIPM = {
     der: { f: '<i>f</i>', p: '<i>x</i><sub>0</sub>' },
     imp: { f: 'левая', g: '=', px: '<i>x</i><sub>0</sub>', py: '<i>y</i><sub>0</sub>' },
@@ -51,7 +52,8 @@
     apx: { f: 'число', dl: 'Δ' },
     ser: { f: '<i>f</i>', n: 'до <i>x</i><sup>n</sup>, n', x0: '<i>x</i><sub>0</sub>' },
     seq: { f: '<i>a<sub>n</sub></i>', e: 'ε' },
-    ryd: { f: '<i>a<sub>n</sub></i>', s: 'с <i>n</i>', tl: '±' }
+    ryd: { f: '<i>a<sub>n</sub></i>', s: 'с <i>n</i>', tl: '±' },
+    pol: { f: '<i>r</i>', pa: '<i>φ</i> от ', pb: 'до ' }
   };
   const PHM = {
     der: { p: 'x₀ — для касательной' },
@@ -59,10 +61,11 @@
     par: { f: 'x(t)', g: 'y(t)', pt: 't₀ — для касательной' },
     apx: { f: 'число: ⁴√1.24, sin(0.3)…', dl: 'Δ, например 0.001' },
     seq: { f: 'aₙ, например n÷(n+1)', e: 'ε — по желанию' },
-    ryd: { f: 'aₙ, например 1÷n!', s: 'начало: 1', tl: 'точность: 0.01' }
+    ryd: { f: 'aₙ, например 1÷n!', s: 'начало: 1', tl: 'точность: 0.01' },
+    pol: { f: 'r(φ): 1+cos(φ)', pa: 'φ от', pb: 'φ до' }
   };
   let mode = 'der', active = 'f';
-  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001', e: '', s: '1', tl: '0.01' };
+  const fields = { f: '', x0: '0', n: '3', x: '', a: '0', d: '', g: '', p: '', px: '', py: '', pt: '', dl: '0.001', e: '', s: '1', tl: '0.01', pa: '', pb: '' };
   const PH = { f: 'f(x)', x0: 'x₀', n: 'n', x: 'x — по желанию', a: 'a: 0, 0+, ∞, −∞, π', d: 'знаменатель' };
   const CHIP = { f: '<i>f</i>', x0: '<i>x</i><sub>0</sub>', n: '<i>n</i>', x: '<i>x</i>', a: '<i>x</i>→', d: '÷' };
   function setField(k) { fields[active] = expr; active = k; expr = fields[k]; if (mode === 'ryd') renderKeys(); showExpr(); }
@@ -74,7 +77,7 @@
       const lbl = (CHIPM[mode] && CHIPM[mode][k]) || CHIP[k];
       let val;
       if (k === 'f' && mode !== 'par') val = (mode === 'lim' || mode === 'imp' || mode === 'apx') && !v ? '…' : '';
-      else val = (['a', 'd'].includes(k) || (mode === 'imp' && k === 'g') ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
+      else val = (['a', 'd', 'pa', 'pb'].includes(k) || (mode === 'imp' && k === 'g') ? '' : '=') + (v ? renderExpr(v, false) : (k === 'd' ? '' : '…'));
       return '<button type="button" class="chip' + (k === active ? ' on' : '') + '" data-f="' + k + '">' + lbl + val + '</button>';
     }).join('');
   }
@@ -152,8 +155,8 @@
     return s;
   }
   // буква-переменная (t или n) среди имён функций: «nsin(n)» → n·sin(n)
-  const NAME_RE = /arcsin|arccos|arctan|arccot|arcctg|arctg|sinh|cosh|tanh|sqrt|cbrt|rtfour|rtfive|abs|exp|sin|cos|tan|cot|ctg|tg|ln|log|sh|ch|th|pi|[a-z]/g;
-  const VAR_L = { par: 't', seq: 'n', ryd: 'n' };
+  const NAME_RE = /arcsin|arccos|arctan|arccot|arcctg|arctg|sinh|cosh|tanh|sqrt|cbrt|rtfour|rtfive|abs|exp|sin|cos|tan|cot|ctg|tg|ln|log|sh|ch|th|pi|φ|[a-z]/g;
+  const VAR_L = { par: 't', seq: 'n', ryd: 'n', pol: 'φ' };
   const letterAt = (s, ch) => { const o = new Set(); let m; NAME_RE.lastIndex = 0; while ((m = NAME_RE.exec(s))) if (m[0] === ch) o.add(m.index); return o; };
   const toParse = s0 => closeAll(s0).replace(/\{/g, '^(').replace(/\}/g, ')').replace(/«/g, '((').replace(/¦/g, ')/(').replace(/»/g, '))');
   function updatePowKey() {
@@ -201,6 +204,7 @@
     let keys = PAGES[page].flat();
     if (mode === 'imp') keys = keys.map(k => k === '.' ? 'y' : k);
     if (mode === 'par') keys = keys.map(k => k === 'x' ? 't' : k);
+    if (mode === 'pol') keys = keys.map(k => k === 'x' ? 'φ' : k);
     if (mode === 'seq' || mode === 'ryd') keys = keys.map(k => k === 'x' ? 'n' : mode === 'ryd' && active === 'f' ? (k === '.' ? '!' : k === '∞' ? 'x' : k) : k);
     keyMode = top();
     if (keyMode) keys = keys.flatMap(k => k === '=' ? ['→', '='] : [k]);   // выход из показателя / дроби
@@ -217,8 +221,8 @@
       if (k === '=' && keyMode) b.classList.add('half');
       if (k === '→') b.classList.add('exit');
       if (k === '^') { b.classList.add('pow'); powKey = b; }
-      if (k === 'y' || k === 't' || k === 'n') b.classList.add('var');
-      b.innerHTML = (k === 'y' || k === 't' || k === 'n') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
+      if (k === 'y' || k === 't' || k === 'n' || k === 'φ') b.classList.add('var');
+      b.innerHTML = (k === 'y' || k === 't' || k === 'n' || k === 'φ') ? '<i>' + k + '</i>' : k === '→' ? (keyMode === '«' ? '<span class="fr-ico"><b>□</b><b>▫</b></span>↓' : keyMode === '¦' ? '<span class="fr-ico"><b>▫</b><b>□</b></span>→' : '<span class="pw-ico">□<sup>□</sup></span>↘') : k === '^' ? POW_LABEL : k === 'x' ? '<i>x</i>' : k === 'eˣ' ? '<i>e</i><sup style="font-size:.6em;vertical-align:.5em"><i>x</i></sup>' : k === 'ƒ' ? '<i>ƒ</i>' : k;
       keypad.appendChild(b);
     });
     fitKeys();
@@ -272,7 +276,7 @@
   addEventListener('keydown', e => {
     if (!stepView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') closeSteps(); return; }
     if (!resultView.hidden) { if (e.key === 'Escape' || e.key === 'Backspace') back(); return; }
-    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser', '0': 'seq', '-': 'ryd' }[e.key]; if (m) openMode(m); return; }
+    if (!menuView.hidden) { const m = { '1': 'der', '2': 'int', '3': 'tay', '4': 'lim', '5': 'imp', '6': 'par', '7': 'apx', '8': 'inv', '9': 'ser', '0': 'seq', '-': 'ryd', '=': 'pol' }[e.key]; if (m) openMode(m); return; }
     if (e.key === 'Enter') { e.preventDefault(); go(); }
     else if (e.key === 'Backspace') press('⌫');
     else if (e.key === 'Escape') press('C');
@@ -281,7 +285,7 @@
     else if (e.key === '^') { e.preventDefault(); press('^'); }
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       if (e.key === '/') { press('÷'); return; }
-      const m = { '*': '×', '-': '−' }; expr += m[e.key] || e.key; showExpr();
+      const m = { '*': '×', '-': '−' }; if (mode === 'pol' && /^[xt]$/.test(e.key) && !/[a-z]$/.test(expr)) m[e.key] = 'φ'; expr += m[e.key] || e.key; showExpr();
     }
   });
 
@@ -367,7 +371,7 @@
     list.appendChild(b);
   }
   list.addEventListener('click', e => {
-    const nb = e.target.closest('.nctl button'); if (nb) { rydStart(+nb.dataset.n); return; }
+    const nb = e.target.closest('.nctl button'); if (nb) { if (nb.dataset.sk !== undefined) { polSkip = nb.dataset.sk === '1'; buzz(8); go(); } else rydStart(+nb.dataset.n); return; }
     const c = e.target.closest('.card');
     if (c && !c.classList.contains('error') && !c.classList.contains('static')) { buzz(8); if (c.dataset.k === 'ry+') rydMore(); else openSteps(c.dataset.k); return; }
     const m = e.target.closest('.more');
@@ -393,6 +397,7 @@
     if (mode === 'ser') return goSer(f);
     if (mode === 'seq') return goSeq(f);
     if (mode === 'ryd') return goRyd(f);
+    if (mode === 'pol') return goPol(f);
     return goTay(f);
   }
   function goDer(f) {
@@ -530,22 +535,24 @@
     const W = 168, segs = [];
     // точки кривой: на бесконечных промежутках t растягиваем, чтобы дойти до края рисунка
     r.rows.forEach(q => {
-      const N = Math.max(60, Math.min(260, Math.round(1100 / r.rows.length))), fa = isFinite(q.a), fb = isFinite(q.b), p = [];
+      const N = r.polar ? Math.max(90, Math.min(900, Math.round(26 * (q.b - q.a)))) : Math.max(60, Math.min(260, Math.round(1100 / r.rows.length))), fa = isFinite(q.a), fb = isFinite(q.b), p = [];
       for (let i = 0; i <= N; i++) {
         const u = i / N; let t;
-        if (fa && fb) { const s = (1 - Math.cos(Math.PI * u)) / 2, w = r.unbounded ? s * s * (3 - 2 * s) : s; t = q.a + (q.b - q.a) * w; }
+        if (r.polar && !r.unbounded) t = q.a + (q.b - q.a) * (q.b - q.a > 6.4 ? u : (1 - Math.cos(Math.PI * u)) / 2); else if (fa && fb) { const s = (1 - Math.cos(Math.PI * u)) / 2, w = r.unbounded ? s * s * (3 - 2 * s) : s; t = q.a + (q.b - q.a) * w; }
         else if (fa) t = q.a + 3 * u * u / Math.max(1e-9, (1 - u) * (1 - u));
         else if (fb) t = q.b - 3 * (1 - u) * (1 - u) / Math.max(1e-9, u * u);
         else t = Math.tan((u - 0.5) * Math.PI * 0.9999);
         const x = r.X(t), y = r.Y(t);
         if (isFinite(x) && isFinite(y)) p.push([x, y]);
       }
+      if (q.za) p.unshift([0, 0]); if (q.zb) p.push([0, 0]);
       segs.push({ p, q });
     });
     // рамка
     let bx = [], by = [];
     const put = (x, y) => r.maps.forEach(m => { bx.push(m.sx * x); by.push(m.sy * y); });
     r.pts.concat(r.open).forEach(p => put(p.x, p.y)); if (r.t0) { bx.push(r.t0.x); by.push(r.t0.y); }
+    if (r.polar) { bx.push(0); by.push(0); } if (r.polar && r.unbounded) segs.forEach(s => s.p.forEach(p => { if (Math.hypot(p[0], p[1]) < r.base * 1.35) put(p[0], p[1]); }));
     if (!r.unbounded) segs.forEach(s => s.p.forEach(p => put(p[0], p[1])));
     else { bx.push(0); by.push(0); r.AS.forEach(a => { if (a.x !== undefined) bx.push(a.x); else if (a.k === 0) by.push(a.b); }); }
     let xa = Math.min(...bx), xb = Math.max(...bx), ya = Math.min(...by), yb = Math.max(...by);
@@ -553,7 +560,7 @@
     const big = Math.max(xb - xa, yb - ya, 1e-6);
     const grow = (a, b, f) => { const d = Math.max(b - a, big * 0.25); const c = (a + b) / 2, h = Math.max(b - a, d) / 2 + d * f; return [c - h, c + h]; };
     [xa, xb] = grow(xa, xb, r.unbounded ? 0.3 : 0.13); [ya, yb] = grow(ya, yb, r.unbounded ? 0.3 : 0.16);
-    let sx = W / (xb - xa), sy = 132 / (yb - ya), H = 132; const eq = Math.max(sx, sy) / Math.min(sx, sy) < (r.unbounded ? 2 : 3);
+    let sx = W / (xb - xa), sy = 132 / (yb - ya), H = 132; const eq = r.polar || Math.max(sx, sy) / Math.min(sx, sy) < (r.unbounded ? 2 : 3);
     if (eq) {
       const s = Math.min(W / (xb - xa), 150 / (yb - ya)); sx = sy = s;
       H = Math.max(76, Math.min(150, (yb - ya) * s));
@@ -573,6 +580,7 @@
       if (a.x !== undefined) h += '<line x1="' + f1(PX(a.x)) + '" y1="0" x2="' + f1(PX(a.x)) + '" y2="' + H + '" class="as"/>';
       else h += '<line x1="0" y1="' + f1(PY(a.k * xa + a.b)) + '" x2="' + W + '" y2="' + f1(PY(a.k * xb + a.b)) + '" class="as"/>';
     });
+    (r.rays || []).forEach(a => { const l = 400; h += '<line x1="' + f1(ox) + '" y1="' + f1(oy) + '" x2="' + f1(ox + l * Math.cos(a)) + '" y2="' + f1(oy - l * Math.sin(a)) + '" class="ry"/>'; });
     // кривая
     const path = (p, m) => {
       let d = '', pen = false, last = null; const cl = v => Math.max(-300, Math.min(500, v));
@@ -585,7 +593,7 @@
       return d;
     };
     r.maps.slice(1).forEach(m => segs.forEach(s => { h += '<path d="' + path(s.p, m) + '" class="cv dim"/>'; }));
-    segs.forEach(s => { h += '<path d="' + path(s.p, r.maps[0]) + '" class="cv"/>'; });
+    segs.forEach(s => { h += '<path d="' + path(s.p, r.maps[0]) + '" class="cv' + (s.q.neg ? ' dim' : '') + '"/>'; });
     // стрелки: направление роста t
     const all = []; r.maps.forEach(m => segs.forEach(s => s.p.forEach(p => { const X = PX(m.sx * p[0]), Y = PY(m.sy * p[1]); if (X > -5 && X < W + 5 && Y > -5 && Y < H + 5) all.push([X, Y]); })));
     const taken = [];
@@ -617,6 +625,38 @@
     });
     return h + '</svg>' + (eq ? '' : '<div class="note hint">масштаб по осям разный</div>');
   }
+  /* ---------- полярные координаты ---------- */
+  function polarSVG(r) {
+    const v = r.tab.map(q => Math.abs(q.r)).filter(z => z > 1e-9).sort((a, b) => a - b), base = v.length ? Math.min(v[v.length - 1], 12 * v[v.length >> 1]) : 1;
+    return paramSVG({ polar: true, base, rows: r.segs, X: t => r.F(t) * Math.cos(t), Y: t => r.F(t) * Math.sin(t), pts: r.pts.filter(p => !r.unbounded || Math.hypot(p.x, p.y) < base * 1.4), open: [], maps: [{ sx: 1, sy: 1 }], AS: r.AS, unbounded: r.unbounded, t0: null, rays: r.rays });
+  }
+  function rphiSVG(r) {                       // r как обычная функция от φ
+    const W = 168, H = 96, m0 = Math.min(r.lo, ...r.tab.map(q => q.v)), sh = r.per && m0 < r.lo ? m0 - r.lo : 0, a = r.lo + sh, b = r.hi + sh, N = 420, p = [];
+    const vs = r.tab.map(q => Math.abs(q.r)).filter(z => z > 1e-9).sort((x, y) => x - y), base = vs.length ? Math.min(vs[vs.length - 1], 12 * vs[vs.length >> 1]) : 1;
+    let lo = 0, hi = 0; for (let i = 0; i <= N; i++) { const t = a + (b - a) * i / N, y = r.F(t); p.push([t, y]); if (isFinite(y) && (!r.unbounded || Math.abs(y) < base * 1.35)) { lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+    if (hi - lo < 1e-9) hi = 1; const d = hi - lo; hi += d * 0.16; lo -= lo < 0 ? d * 0.16 : d * 0.2;
+    const X = t => 10 + (t - a) / (b - a) * (W - 16), Y = y => (hi - y) / (hi - lo) * H, f1 = z => z.toFixed(1), cl = z => Math.max(-60, Math.min(H + 60, z)); let h = '<svg class="gr pg" viewBox="0 0 ' + W + ' ' + H + '" width="100%">';
+    r.rays.forEach(t => { if (t >= a - 1e-9 && t <= b + 1e-9) h += '<line x1="' + f1(X(t)) + '" y1="0" x2="' + f1(X(t)) + '" y2="' + H + '" class="ry"/>'; });
+    const ox = X(Math.max(a, Math.min(b, 0))); h += '<line x1="0" y1="' + f1(Y(0)) + '" x2="' + W + '" y2="' + f1(Y(0)) + '" class="ax"/><line x1="' + f1(ox) + '" y1="0" x2="' + f1(ox) + '" y2="' + H + '" class="ax"/>';
+    const st = [1, 2, 4, 8, 16, 32].find(k => (b - a) / (k * Math.PI / 2) <= 6.5) || 64, nm = k => { const n = k * st; if (n % 2 === 0) { const q = n / 2; return (q === 1 ? '' : q === -1 ? '−' : String(q).replace('-', '−')) + 'π'; } return (n === 1 ? '' : n === -1 ? '−' : String(n).replace('-', '−')) + 'π/2'; };
+    for (let k = Math.ceil(a / (st * Math.PI / 2) - 1e-9); k * st * Math.PI / 2 <= b + 1e-9; k++) if (k) { const x = X(k * st * Math.PI / 2); h += '<line x1="' + f1(x) + '" y1="' + f1(Y(0) - 2) + '" x2="' + f1(x) + '" y2="' + f1(Y(0) + 2) + '" class="ax"/><text x="' + f1(Math.max(8, Math.min(W - 9, x))) + '" y="' + f1(Math.min(H - 2, Y(0) + 9)) + '" class="tk" text-anchor="middle">' + nm(k) + '</text>'; }
+    let dd = '', pen = false; p.forEach(([t, y], i) => { if (!isFinite(y) || (i && isFinite(p[i - 1][1]) && Math.abs(Y(y) - Y(p[i - 1][1])) > 3 * H)) { pen = false; if (!isFinite(y)) return; } dd += (pen ? 'L' : 'M') + f1(X(t)) + ' ' + f1(cl(Y(y))) + ' '; pen = true; });
+    h += '<path d="' + dd + '" class="cv"/>'; r.tab.forEach(q => { if (q.v >= a - 1e-9 && q.v <= b + 1e-9 && Math.abs(q.r) <= hi * 1.01 + 1e-9 && q.r >= lo) h += '<circle cx="' + f1(X(q.v)) + '" cy="' + f1(Y(q.r)) + '" r="2" class="pz"/>'; });
+    return h + '<text x="' + f1(ox + 4) + '" y="8" class="tk">r</text><text x="' + (W - 3) + '" y="' + f1(Y(0) - 8) + '" class="tk" text-anchor="end">φ</text></svg>';
+  }
+  let polRes = null, polSkip = false;
+  function goPol(f) {
+    const lim = {}; for (const k of ['pa', 'pb']) if (fields[k]) { try { lim[k] = parseField(fields[k]); if (!isFinite(CAS.evalNode(lim[k], 0))) throw new Error('Нужно число, например 2π'); } catch (e) { setField(k); shake(e.message); return; } }
+    let r; try { r = CAS.LIM.polar(f, { a: lim.pa || null, b: lim.pb || null, skip: polSkip }); } catch (e) { if (DBGQ) console.log(e); if (polSkip && /нигде/.test(e.message)) { polSkip = false; return goPol(f); } shake(e.message.length > 52 || !/[а-я]/i.test(e.message) ? 'Не удалось' : e.message); return; }
+    polRes = r; r.g1 = polarSVG(r); r.g2 = rphiSVG(r);
+    fx.innerHTML = '<i>r</i> = ' + shownExpr(fields.f); show(resultView); buzz([12, 30, 12]);
+    const g = card('график', r.g1, { k: 'po:steps', tap: true, color: COLORS[4] }); g.querySelector('.val').classList.remove('big', 'huge'); g.classList.add('graph');
+    if (r.choice) { const c = document.createElement('div'); c.className = 'nctl seg'; c.innerHTML = '<span>где <i>r</i> &lt; 0</span><button type="button" data-sk="0" class="' + (r.skip ? '' : 'on') + '">|<i>r</i>| напротив</button><button type="button" data-sk="1" class="' + (r.skip ? 'on' : '') + '">не берём</button>'; list.appendChild(c); }
+    if (r.name || r.eq) card(r.name || 'в координатах <i>x</i> и <i>y</i>', r.eq || '<span class="pn1">строим по точкам</span>', { k: 'po:dec', tap: !!r.dec, color: COLORS[1], delay: 0.05 });
+    card('где <i>r</i> ≥ 0', (/∈|\[|\(/.test(r.sect) ? '<i>φ</i> ∈ ' : '') + r.sect, { k: 'po:where', tap: true, color: COLORS[2], delay: 0.1 });
+    if (r.easy) card('по точкам', 'таблица и график <i>r</i>(<i>φ</i>)', { k: 'po:byPts', tap: true, color: COLORS[3], delay: 0.15, cls: 'rmore pts' });
+  }
+
   /* ---------- параметрическая функция ---------- */
   function goPar(xt) {
     let yt, t0 = null;
@@ -668,7 +708,7 @@
   function startSearch(f, r0) {
     const id = ++wkId; pending = true;
     try {
-      wk = new Worker('worker.js?v=38');
+      wk = new Worker('worker.js?v=39');
       wk.onmessage = e => { if (e.data.id === id && pending) searchDone(f, r0, e.data.r); };
       wk.onerror = () => { if (!pending || id !== wkId) return; wk = null; if (waiting) slow(f, r0); };
       wk.postMessage({ id, f, ms: 5000 });
@@ -842,6 +882,10 @@
       const i = rydRes && rydRes.items.find(z => z.id === k.slice(3)); if (!i) return;
       title = '<span class="rt">' + i.name + '</span>'; stitle.style.color = KCOL[i.kind];
       html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(i.steps, true) + '</div>';
+    } else if (String(k).startsWith('po:')) {
+      const id = k.slice(3), l = polRes && polRes[id]; if (!l) return;
+      title = '<span class="rt">' + ({ steps: 'Как строим', dec: 'В координатах <i>x</i> и <i>y</i>', where: 'Где <i>r</i> ≥ 0', byPts: 'По точкам' })[id] + '</span>'; stitle.style.color = COLORS[({ steps: 4, dec: 1, where: 2, byPts: 3 })[id]];
+      html = given(fx.innerHTML) + '<div class="invs lims">' + stepBoxes(l.map(s => Object.assign({}, s, { h: s.h.map(q => q === '%G%' ? polRes.g1 : q === '%R%' ? polRes.g2 : q === '%T%' ? polRes.tabH : q) })), true) + '</div>';
     } else if (k === 'sq') {
       const r = seqRes; if (!r) return;
       title = '<i>N</i>(' + (r.isM ? 'M' : 'ε') + ') — решение'; stitle.style.color = COLORS[3];
@@ -902,11 +946,11 @@
   /* ---------- старт ---------- */
   renderKeys();
   const P = new URLSearchParams(location.search), q = P.get('f');
-  const conv = s => s.replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|[xn](?![a-z]))/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
-  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser', seq: 'seq', ryd: 'ryd' }[P.get('m')];
+  const conv = s => s.replace(/phi/g, 'φ').replace(/\^\(([^()]*)\)/g, '{$1}').replace(/\^(-?[0-9.]+|[xnφ](?![a-z]))/g, '{$1}').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/pi/g, 'π');
+  const pm = { i: 'int', int: 'int', t: 'tay', tay: 'tay', d: 'der', der: 'der', l: 'lim', lim: 'lim', imp: 'imp', par: 'par', a: 'apx', apx: 'apx', inv: 'inv', s: 'inv', o: 'ser', ser: 'ser', seq: 'seq', ryd: 'ryd', pol: 'pol' }[P.get('m')];
   if (q) {
     fields.f = conv(q);
-    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's', 'tl'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
+    ['x0', 'n', 'x', 'a', 'd', 'g', 'p', 'px', 'py', 'pt', 'dl', 'e', 's', 'tl', 'pa', 'pb'].forEach(k => { if (P.get(k) !== null) fields[k] = conv(P.get(k)).replace(/^inf$/, '∞').replace(/^−inf$/, '−∞'); });
     expr = fields.f; openMode(pm || 'der'); go();
   } else if (pm) { expr = fields.f; openMode(pm); }
   else { show(menuView); showExpr(); }
